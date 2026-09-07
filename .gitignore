@@ -1,53 +1,10 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Virtual environments
-.venv/
-venv/
-env/
-
-
-# IDE / Editor
-.vscode/
-.idea/
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Testing / Coverage
-.pytest_cache/
-.coverage
-htmlcov/
-
-# OS-generated files
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# Project data
-data/raw/**
-data/processed/**
-
-# Model / experiment outputs
-outputs/checkpoints/**
-outputs/results/**
-outputs/figures/**
-
-# Common ML model files
-*.pt
+data/
+external/
+results/
 *.pth
-*.ckpt
-
-# Logs / temporary files
-*.log
-*.tmp
-*.temp
-
-# Environment / secrets
-.env
-.env.*
-
-# others
-tmp/
+*.zip
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
