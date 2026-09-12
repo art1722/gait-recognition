@@ -4,13 +4,14 @@ Priority: explicit keyword overrides > environment > YAML > defaults.
 Relative user-supplied paths are relative to the working directory, as in 08_2.
 The default external repository is relative to the project root, not gaitrec/.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
-from pathlib import Path
-from typing import Mapping
 import math
 import os
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+from pathlib import Path
 
 EXPERIMENTS = {"mock_2_0": (2, 0), "100_10": (100, 10), "300_100": (300, 100)}
 ENV_FIELDS = {
@@ -29,7 +30,9 @@ ENV_FIELDS = {
 @dataclass(frozen=True)
 class ExperimentConfig:
     data_root: Path = Path("/content/data/CASIA-B_HRNet")
-    gaitgraph_repo: Path = Path(__file__).resolve().parents[1] / "external" / "GaitGraph"
+    gaitgraph_repo: Path = (
+        Path(__file__).resolve().parents[1] / "external" / "GaitGraph"
+    )
     output_dir: Path | None = None
     split: str = "dev"
     experiment: str = "100_10"
@@ -54,7 +57,12 @@ class ExperimentConfig:
     loss_eval_num_batches: int | None = None
 
     def __post_init__(self):
-        for name in ("data_root", "gaitgraph_repo", "output_dir", "eval_only_checkpoint"):
+        for name in (
+            "data_root",
+            "gaitgraph_repo",
+            "output_dir",
+            "eval_only_checkpoint",
+        ):
             value = getattr(self, name)
             if value is None:
                 if name in {"data_root", "gaitgraph_repo"}:
@@ -66,17 +74,30 @@ class ExperimentConfig:
         if self.split not in {"dev", "final"}:
             raise ValueError("split must be 'dev' or 'final'")
         if self.experiment not in EXPERIMENTS:
-            raise ValueError(f"experiment must be one of {list(EXPERIMENTS)}; quote numeric-looking presets in YAML, e.g. '300_100'")
+            raise ValueError(
+                f"experiment must be one of {list(EXPERIMENTS)}; quote numeric-looking presets in YAML, e.g. '300_100'"
+            )
         # Preserve legacy ordering: final mode forces 'final' before validation.
         if self.split == "final":
             object.__setattr__(self, "selected_checkpoint", "final")
         if self.selected_checkpoint not in {"best_val_loss", "best_val_rank1", "final"}:
             raise ValueError("Invalid selected_checkpoint")
         if self.output_dir is None:
-            object.__setattr__(self, "output_dir", Path(f"results_gaitgraph_{self.experiment}_{self.split}"))
+            object.__setattr__(
+                self,
+                "output_dir",
+                Path(f"results_gaitgraph_{self.experiment}_{self.split}"),
+            )
         if self.loss_eval_num_batches is None:
-            object.__setattr__(self, "loss_eval_num_batches", 2 if self.is_smoke_test else 16)
-        for name in ("sequence_length", "embedding_dim", "batch_size", "loss_eval_num_batches"):
+            object.__setattr__(
+                self, "loss_eval_num_batches", 2 if self.is_smoke_test else 16
+            )
+        for name in (
+            "sequence_length",
+            "embedding_dim",
+            "batch_size",
+            "loss_eval_num_batches",
+        ):
             self._check_integer(name, minimum=1)
         for name in ("num_workers", "seed"):
             self._check_integer(name, minimum=0)
@@ -84,10 +105,22 @@ class ExperimentConfig:
             self._check_integer("run_until_epoch", minimum=1)
             if self.run_until_epoch > sum(self.schedule_epochs):
                 raise ValueError("run_until_epoch exceeds the configured schedule")
-        for name in ("weight_decay", "point_noise_std", "joint_noise_std", "supcon_temperature",
-                     "phase1_max_lr", "phase2_max_lr", "mirror_probability", "reverse_probability"):
+        for name in (
+            "weight_decay",
+            "point_noise_std",
+            "joint_noise_std",
+            "supcon_temperature",
+            "phase1_max_lr",
+            "phase2_max_lr",
+            "mirror_probability",
+            "reverse_probability",
+        ):
             value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
                 raise ValueError(f"{name} must be a finite number")
             if value < 0:
                 raise ValueError(f"{name} must be nonnegative")
@@ -113,7 +146,10 @@ class ExperimentConfig:
 
     @property
     def eval_subjects(self):
-        return tuple(f"{i:03d}" for i in (range(60, 75) if self.split == "dev" else range(75, 125)))
+        return tuple(
+            f"{i:03d}"
+            for i in (range(60, 75) if self.split == "dev" else range(75, 125))
+        )
 
     @property
     def reserved_test_subjects(self):
@@ -166,8 +202,10 @@ class ExperimentConfig:
 
     @property
     def comparable_supcon_policy(self):
-        return ("fixed identity-balanced P=15,K=4 batches; deterministic center crop + "
-                "temporal reverse; model.eval(); torch.no_grad()")
+        return (
+            "fixed identity-balanced P=15,K=4 batches; deterministic center crop + "
+            "temporal reverse; model.eval(); torch.no_grad()"
+        )
 
     @property
     def training_history_path(self):
@@ -190,8 +228,12 @@ class ExperimentConfig:
         return self.output_dir / "gaitgraph_final.pth"
 
 
-def load_config(yaml_path: str | Path | None = None, *,
-                environ: Mapping[str, str] | None = None, **overrides) -> ExperimentConfig:
+def load_config(
+    yaml_path: str | Path | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+    **overrides,
+) -> ExperimentConfig:
     """Load a flat YAML mapping, then environment, then explicit keyword values.
 
     Pass environ={} to ignore the process environment. Explicit None clears an
@@ -201,6 +243,7 @@ def load_config(yaml_path: str | Path | None = None, *,
     values = {}
     if yaml_path is not None:
         import yaml
+
         with Path(yaml_path).open(encoding="utf-8") as stream:
             document = yaml.safe_load(stream)
         if document is not None:
@@ -233,11 +276,14 @@ def load_config(yaml_path: str | Path | None = None, *,
 def validate_eval_checkpoint(cfg: ExperimentConfig) -> None:
     """Explicit preflight; preserves legacy missing-checkpoint failure at run time."""
     if cfg.eval_only_checkpoint is not None and not cfg.eval_only_checkpoint.is_file():
-        raise FileNotFoundError(f"Evaluate-only checkpoint not found: {cfg.eval_only_checkpoint}")
+        raise FileNotFoundError(
+            f"Evaluate-only checkpoint not found: {cfg.eval_only_checkpoint}"
+        )
 
 
 def resolve_runtime():
     """Call at run startup: same automatic device/AMP choice as legacy 08_2."""
     import torch
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     return device, device.type == "cuda"

@@ -1,12 +1,13 @@
 """Explicit adapter for the official GaitGraph source; safe to import on its own."""
+
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-import sys
 
 
 @dataclass(frozen=True)
@@ -68,10 +69,15 @@ def load_gaitgraph(repo_path: str | Path) -> GaitGraphComponents:
             if not _inside(getattr(module, "__file__", None), src):
                 raise ImportError(f"Unexpected module origin: {module.__name__}")
         return GaitGraphComponents(
-            Graph=graph.Graph, MirrorPoses=augmentation.MirrorPoses,
-            FlipSequence=augmentation.FlipSequence, PointNoise=augmentation.PointNoise,
-            JointNoise=augmentation.JointNoise, MultiInput=augmentation.MultiInput,
-            ToTensor=augmentation.ToTensor, SupConLoss=losses.SupConLoss, ResGCNv1=resgcn,
+            Graph=graph.Graph,
+            MirrorPoses=augmentation.MirrorPoses,
+            FlipSequence=augmentation.FlipSequence,
+            PointNoise=augmentation.PointNoise,
+            JointNoise=augmentation.JointNoise,
+            MultiInput=augmentation.MultiInput,
+            ToTensor=augmentation.ToTensor,
+            SupConLoss=losses.SupConLoss,
+            ResGCNv1=resgcn,
         )
     except Exception as exc:
         if inserted:

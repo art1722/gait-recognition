@@ -1,21 +1,19 @@
 from __future__ import annotations
 
-from pathlib import Path
 import csv
 import json
 import os
 import pickle
 import random
 import sys
-from typing import Dict, List, Tuple
+from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from torch.utils.data import Dataset, DataLoader, Sampler
-import matplotlib.pyplot as plt
-from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+from sklearn.metrics import ConfusionMatrixDisplay, confusion_matrix
+from torch.utils.data import DataLoader, Dataset, Sampler
 from tqdm.auto import tqdm
-
 
 # =============================================================================
 # Experiment configuration
@@ -38,13 +36,13 @@ if SPLIT not in {"dev", "final"}:
 
 if SPLIT == "dev":
     TRAIN_SUBJECTS = [f"{i:03d}" for i in range(1, 60)]
-    VAL_SUBJECTS = [f"{i:03d}" for i in range(60, 75)]       # validation identities
+    VAL_SUBJECTS = [f"{i:03d}" for i in range(60, 75)]  # validation identities
     RESERVED_TEST_SUBJECTS = [f"{i:03d}" for i in range(75, 125)]
     EVAL_LABEL = "validation"
     PER_EPOCH_EVAL = True
 else:
     TRAIN_SUBJECTS = [f"{i:03d}" for i in range(1, 75)]
-    VAL_SUBJECTS = [f"{i:03d}" for i in range(75, 125)]      # TEST identities
+    VAL_SUBJECTS = [f"{i:03d}" for i in range(75, 125)]  # TEST identities
     RESERVED_TEST_SUBJECTS = []
     EVAL_LABEL = "test"
     PER_EPOCH_EVAL = False
@@ -121,15 +119,21 @@ if RUN_UNTIL_EPOCH is not None:
         raise ValueError(
             "GAITGRAPH_RUN_UNTIL_EPOCH exceeds the configured training schedule"
         )
-        
+
 # Evaluate-only: point this at an existing gaitgraph_final.pth to skip training and
 # run only the epoch-0 diagnostics + detailed evaluation with those weights.
 # Use it to re-run the evaluation section after a bug fix without retraining.
-EVAL_ONLY_CHECKPOINT = os.environ.get("GAITGRAPH_EVAL_ONLY_CHECKPOINT", "").strip() or None
+EVAL_ONLY_CHECKPOINT = (
+    os.environ.get("GAITGRAPH_EVAL_ONLY_CHECKPOINT", "").strip() or None
+)
 if EVAL_ONLY_CHECKPOINT is not None:
     if not Path(EVAL_ONLY_CHECKPOINT).is_file():
-        raise FileNotFoundError(f"GAITGRAPH_EVAL_ONLY_CHECKPOINT not found: {EVAL_ONLY_CHECKPOINT}")
-    print(f"[INFO] Evaluate-only mode: loading {EVAL_ONLY_CHECKPOINT}; training is skipped.")
+        raise FileNotFoundError(
+            f"GAITGRAPH_EVAL_ONLY_CHECKPOINT not found: {EVAL_ONLY_CHECKPOINT}"
+        )
+    print(
+        f"[INFO] Evaluate-only mode: loading {EVAL_ONLY_CHECKPOINT}; training is skipped."
+    )
     PHASE1_EPOCHS, PHASE2_EPOCHS = 0, 0
 
 PHASE1_MAX_LR = 1e-2
@@ -158,8 +162,8 @@ USE_EVAL_TIME_REVERSE = True
 # batches, SAME deterministic preprocessing, and model.eval()/no_grad().
 # The normal shuffled/augmented training loss is still recorded separately as
 # the optimization loss, but is NOT plotted against validation loss.
-LOSS_EVAL_IDENTITIES_PER_BATCH = 15                # P = 15 (fixed for dev AND final)
-LOSS_EVAL_SAMPLES_PER_IDENTITY = 4                 # K = 4
+LOSS_EVAL_IDENTITIES_PER_BATCH = 15  # P = 15 (fixed for dev AND final)
+LOSS_EVAL_SAMPLES_PER_IDENTITY = 4  # K = 4
 LOSS_EVAL_NUM_BATCHES = int(
     os.environ.get("GAITGRAPH_LOSS_EVAL_BATCHES", "2" if IS_SMOKE_TEST else "16")
 )
@@ -223,17 +227,17 @@ if not GAITGRAPH_SRC.exists():
 sys.path.insert(0, str(GAITGRAPH_SRC))
 
 try:
-    from datasets.graph import Graph
     from datasets.augmentation import (
-        MirrorPoses,
         FlipSequence,
-        PointNoise,
         JointNoise,
+        MirrorPoses,
         MultiInput,
+        PointNoise,
         ToTensor,
     )
+    from datasets.graph import Graph
     from losses import SupConLoss
-    import models.ResGCNv1 as ResGCNv1
+    from models import ResGCNv1
 except Exception as exc:
     raise ImportError(
         "Could not import the official GaitGraph modules. "
@@ -258,7 +262,7 @@ if torch.cuda.is_available():
 # =============================================================================
 
 
-def build_samples(subject_ids: List[str], sequences: List[str], views: List[str]):
+def build_samples(subject_ids: list[str], sequences: list[str], views: list[str]):
     samples = []
     missing = []
 
@@ -289,8 +293,7 @@ def build_samples(subject_ids: List[str], sequences: List[str], views: List[str]
     return samples, missing
 
 
-
-def condition_and_sequence_number(sequence_name: str) -> Tuple[str, int]:
+def condition_and_sequence_number(sequence_name: str) -> tuple[str, int]:
     condition, number = sequence_name.split("-")
     return condition, int(number)
 
@@ -311,7 +314,6 @@ if not train_samples:
     raise RuntimeError("No training files found. Check DATA_ROOT.")
 if not val_samples:
     raise RuntimeError("No validation files found. Check DATA_ROOT.")
-
 
 
 def load_raw_skeleton(path: Path) -> np.ndarray:
@@ -454,7 +456,6 @@ eval_transform = Compose(
 )
 
 
-
 def make_two_augmented_views(skeleton: np.ndarray):
     view1 = train_transform(skeleton.copy())
     view2 = train_transform(skeleton.copy())
@@ -505,7 +506,7 @@ class CASIABGaitGraphEvalDataset(Dataset):
         )
 
 
-class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
+class FixedIdentityBalancedBatchSampler(Sampler[list[int]]):
     """
     Fixed P x K batches for comparable SupCon loss evaluation.
 
@@ -527,7 +528,7 @@ class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
         self.samples_per_identity = samples_per_identity
         self.num_batches = num_batches
 
-        indices_by_subject: Dict[str, List[int]] = {}
+        indices_by_subject: dict[str, list[int]] = {}
         for index, sample in enumerate(samples):
             indices_by_subject.setdefault(sample["subject"], []).append(index)
 
@@ -550,7 +551,7 @@ class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
             )
 
         rng = random.Random(seed)
-        batches: List[List[int]] = []
+        batches: list[list[int]] = []
 
         for _ in range(num_batches):
             if identities_per_batch == len(subjects):
@@ -603,7 +604,9 @@ val_rank1_loader = DataLoader(
 # same gallery/probe protocol and the same identity count as validation (15).
 # This gives an apples-to-apples "train accuracy vs validation accuracy" curve.
 # (The in-batch retrieval accuracy is a different metric and is kept separately.)
-TRAIN_RANK1_SUBSET_SUBJECTS = TRAIN_SUBJECTS[: len(VAL_SUBJECTS) if PER_EPOCH_EVAL else 15]
+TRAIN_RANK1_SUBSET_SUBJECTS = TRAIN_SUBJECTS[
+    : len(VAL_SUBJECTS) if PER_EPOCH_EVAL else 15
+]
 _train_rank1_subset_set = set(TRAIN_RANK1_SUBSET_SUBJECTS)
 train_rank1_subset_samples = [
     sample for sample in train_samples if sample["subject"] in _train_rank1_subset_set
@@ -667,12 +670,18 @@ print("Short clips:             reflection-pad to 60 (GaitGraph2-style adapter)"
 print(f"Train subjects:          {TRAIN_RANGE_STR}")
 print(f"Split mode:              {SPLIT}")
 if PER_EPOCH_EVAL:
-    print(f"Train Rank-1 subset:     {TRAIN_RANK1_SUBSET_RANGE_STR} ({len(train_rank1_subset_samples)} clips)")
+    print(
+        f"Train Rank-1 subset:     {TRAIN_RANK1_SUBSET_RANGE_STR} ({len(train_rank1_subset_samples)} clips)"
+    )
 print(f"Eval ({EVAL_LABEL}) subjects: {EVAL_RANGE_STR}")
 if SPLIT == "final":
-    print("*** FINAL MODE: the reserved TEST set 075-124 WILL be evaluated once at the end. ***")
+    print(
+        "*** FINAL MODE: the reserved TEST set 075-124 WILL be evaluated once at the end. ***"
+    )
 print("Reserved final test:     075-124 (NOT evaluated in this script)")
-print(f"Train clips found:       {len(train_samples)} / {len(TRAIN_SUBJECTS) * 10 * 11}")
+print(
+    f"Train clips found:       {len(train_samples)} / {len(TRAIN_SUBJECTS) * 10 * 11}"
+)
 print(f"Eval clips found:        {len(val_samples)} / {len(VAL_SUBJECTS) * 10 * 11}")
 print(f"One augmented view:      {tuple(example_view1.shape)}")
 print("Expected model input:    (1, 3, 60, 17)")
@@ -912,7 +921,7 @@ def collect_eval_embeddings(loader, desc: str):
     """Collect deterministic center-crop embeddings for detailed evaluation."""
 
     model.eval()
-    embeddings: Dict[Tuple[int, int, int, int], np.ndarray] = {}
+    embeddings: dict[tuple[int, int, int, int], np.ndarray] = {}
 
     for clips, subjects, conditions, sequence_numbers, views in tqdm(
         loader,
@@ -972,7 +981,6 @@ HISTORY_FIELDNAMES = [
 ]
 
 
-
 def write_training_history(history):
     """Write after every epoch so a Colab disconnect does not erase the table."""
 
@@ -982,7 +990,6 @@ def write_training_history(history):
         writer.writeheader()
         writer.writerows(history)
     temp_path.replace(TRAINING_HISTORY_PATH)
-
 
 
 def checkpoint_payload(
@@ -1022,7 +1029,6 @@ def checkpoint_payload(
     }
 
 
-
 def save_checkpoint(
     path: Path,
     *,
@@ -1047,7 +1053,6 @@ def save_checkpoint(
 # =============================================================================
 # Training
 # =============================================================================
-
 
 
 def run_training_phase(
@@ -1212,7 +1217,9 @@ def run_training_phase(
                 val_rank1_loader,
                 desc="Validation Rank-1 embeddings",
             )
-            val_result = evaluate_casia_b_rank1(val_embeddings, collect_predictions=False)
+            val_result = evaluate_casia_b_rank1(
+                val_embeddings, collect_predictions=False
+            )
             val_rank1_means = val_result["rank1_means"]
             val_rank1_macro_mean = val_result["rank1_macro_mean"]
 
@@ -1311,10 +1318,7 @@ def run_training_phase(
             f"train_subset_rank1 mean={train_sub_rank1_macro_mean * 100.0:6.2f}% | "
             f"lr={learning_rate:.3e}"
         )
-        if (
-            RUN_UNTIL_EPOCH is not None
-            and global_epoch >= RUN_UNTIL_EPOCH
-        ):
+        if RUN_UNTIL_EPOCH is not None and global_epoch >= RUN_UNTIL_EPOCH:
             print(
                 f"[INFO] Reached selected stopping epoch "
                 f"{RUN_UNTIL_EPOCH}; stopping training."
@@ -1418,7 +1422,9 @@ global_epoch, history, best_state = run_training_phase(
 )
 
 phase1_metrics = {
-    key: value for key, value in history[-1].items() if key not in {"phase", "phase_epoch"}
+    key: value
+    for key, value in history[-1].items()
+    if key not in {"phase", "phase_epoch"}
 }
 save_checkpoint(
     PHASE1_CHECKPOINT,
@@ -1433,13 +1439,7 @@ print(f"Saved cycle-1 checkpoint: {PHASE1_CHECKPOINT}")
 # ----------------------------
 # Cycle 2
 # ----------------------------
-if (
-    PHASE2_EPOCHS > 0
-    and (
-        RUN_UNTIL_EPOCH is None
-        or global_epoch < RUN_UNTIL_EPOCH
-    )
-):
+if PHASE2_EPOCHS > 0 and (RUN_UNTIL_EPOCH is None or global_epoch < RUN_UNTIL_EPOCH):
     for param_group in optimizer.param_groups:
         param_group["lr"] = PHASE2_MAX_LR
 
@@ -1507,19 +1507,29 @@ train_sub_mean = history_float("train_subset_mean_rank1_percent")
 train_val_rank1_path = None
 if PER_EPOCH_EVAL:
     fig = plt.figure(figsize=(9, 5.5))
-    plt.plot(epochs, train_sub_mean, label=f"Train Rank-1 mean (subjects {TRAIN_RANK1_SUBSET_RANGE_STR})")
-    plt.plot(epochs, val_mean, label=f"Validation Rank-1 mean (subjects {EVAL_RANGE_STR})")
+    plt.plot(
+        epochs,
+        train_sub_mean,
+        label=f"Train Rank-1 mean (subjects {TRAIN_RANK1_SUBSET_RANGE_STR})",
+    )
+    plt.plot(
+        epochs, val_mean, label=f"Validation Rank-1 mean (subjects {EVAL_RANGE_STR})"
+    )
     plt.plot(epochs, train_sub_cl, linestyle=":", label="Train Rank-1 CL")
     plt.plot(epochs, val_cl, linestyle=":", label="Validation Rank-1 CL")
     plt.plot(
-        epochs, train_retrieval * 100.0, alpha=0.35,
+        epochs,
+        train_retrieval * 100.0,
+        alpha=0.35,
         label="In-batch train retrieval accuracy (different metric)",
     )
     if PHASE2_EPOCHS > 0:
         plt.axvline(PHASE1_EPOCHS, linestyle="--", color="gray", label="Phase boundary")
     plt.xlabel("Epoch")
     plt.ylabel("Rank-1 (%)")
-    plt.title(f"Train vs validation Rank-1 — same gallery/probe protocol — {EXPERIMENT_MODE}")
+    plt.title(
+        f"Train vs validation Rank-1 — same gallery/probe protocol — {EXPERIMENT_MODE}"
+    )
     plt.legend()
     plt.tight_layout()
     train_val_rank1_path = OUTPUT_DIR / "train_vs_validation_rank1_by_epoch.png"
@@ -1579,7 +1589,9 @@ plt.plot(
 )
 plt.plot(epochs, train_eval_losses, label="Train eval loss (fixed P x K, model.eval())")
 if PER_EPOCH_EVAL:
-    plt.plot(epochs, val_losses, label="Validation eval loss (fixed P x K, model.eval())")
+    plt.plot(
+        epochs, val_losses, label="Validation eval loss (fixed P x K, model.eval())"
+    )
 if PHASE2_EPOCHS > 0:
     plt.axvline(PHASE1_EPOCHS, linestyle="--", color="gray", label="Phase boundary")
 plt.xlabel("Epoch")
@@ -1657,7 +1669,9 @@ print(f"Checkpoint policy: {SELECTED_VALIDATION_CHECKPOINT}")
 print(f"Checkpoint file:   {selected_path}")
 print(f"Selected epoch:    {selected_epoch}")
 if EVAL_ONLY_CHECKPOINT is not None:
-    print(f"(evaluate-only: weights come from {EVAL_ONLY_CHECKPOINT}, trained epoch {EVAL_ONLY_SOURCE_EPOCH})")
+    print(
+        f"(evaluate-only: weights come from {EVAL_ONLY_CHECKPOINT}, trained epoch {EVAL_ONLY_SOURCE_EPOCH})"
+    )
 
 # Comparable SupCon loss on the evaluation identities, computed ONCE from the
 # selected checkpoint (same fixed P x K protocol as the training curve).  In
@@ -1679,7 +1693,9 @@ val_embeddings = collect_eval_embeddings(
     val_rank1_loader,
     desc=f"Detailed validation embeddings (epoch {selected_epoch})",
 )
-print(f"{EVAL_LABEL.capitalize()} embeddings collected: {len(val_embeddings)} / {len(val_samples)}")
+print(
+    f"{EVAL_LABEL.capitalize()} embeddings collected: {len(val_embeddings)} / {len(val_samples)}"
+)
 
 validation_result = evaluate_casia_b_rank1(
     val_embeddings,
@@ -1734,7 +1750,9 @@ plt.close(fig)
 print(f"Saved per-view NM/BG/CL plot: {rank1_by_view_plot_path}")
 
 # Three condition-specific confusion matrices.
-validation_labels = [int(subject) for subject in VAL_SUBJECTS]  # 060-074 in dev, 075-124 in final
+validation_labels = [
+    int(subject) for subject in VAL_SUBJECTS
+]  # 060-074 in dev, 075-124 in final
 condition_to_short_name = {
     "NM#5-6": "nm",
     "BG#1-2": "bg",
@@ -1889,7 +1907,9 @@ print(f"Saved experiment metadata: {metadata_path}")
 
 print()
 print("=" * 84)
-print(f"GAITGRAPH {SPLIT.upper()} EXPERIMENT SUMMARY — eval on {EVAL_LABEL} subjects {EVAL_RANGE_STR}")
+print(
+    f"GAITGRAPH {SPLIT.upper()} EXPERIMENT SUMMARY — eval on {EVAL_LABEL} subjects {EVAL_RANGE_STR}"
+)
 print("=" * 84)
 print(f"Experiment:                         {EXPERIMENT_MODE}")
 print(f"Total epochs completed:             {global_epoch}")
@@ -1926,4 +1946,6 @@ print()
 if SPLIT == "dev":
     print("Subjects 075-124 remain reserved for the later final retrain/test stage.")
 else:
-    print("FINAL MODE: these are TEST numbers on subjects 075-124. Do not re-run to tune.")
+    print(
+        "FINAL MODE: these are TEST numbers on subjects 075-124. Do not re-run to tune."
+    )

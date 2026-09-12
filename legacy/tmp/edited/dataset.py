@@ -1,32 +1,52 @@
 import os
 import pickle
+from pathlib import Path
 
 import cv2
 import numpy as np
-
-from pathlib import Path
-
 
 # ----------------------------
 # COCO-17 keypoint order
 # ----------------------------
 KEYPOINT_NAMES = [
-    "nose", "left_eye", "right_eye", "left_ear", "right_ear",
-    "left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
-    "left_wrist", "right_wrist", "left_hip", "right_hip",
-    "left_knee", "right_knee", "left_ankle", "right_ankle"
+    "nose",
+    "left_eye",
+    "right_eye",
+    "left_ear",
+    "right_ear",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle",
 ]
 
 
 # Skeleton connections in COCO format
 SKELETON = [
-    (0, 1), (0, 2), (1, 3), (2, 4),
+    (0, 1),
+    (0, 2),
+    (1, 3),
+    (2, 4),
     (5, 6),
-    (5, 7), (7, 9),
-    (6, 8), (8, 10),
-    (5, 11), (6, 12), (11, 12),
-    (11, 13), (13, 15),
-    (12, 14), (14, 16)
+    (5, 7),
+    (7, 9),
+    (6, 8),
+    (8, 10),
+    (5, 11),
+    (6, 12),
+    (11, 12),
+    (11, 13),
+    (13, 15),
+    (12, 14),
+    (14, 16),
 ]
 
 
@@ -46,7 +66,7 @@ def draw_keypoints(
     output_height=720,
     point_radius=8,
     line_thickness=4,
-    show_names=False
+    show_names=False,
 ):
     """
     Draw a COCO-17 skeleton on a larger canvas.
@@ -67,17 +87,13 @@ def draw_keypoints(
         True  -> label points as "0:nose", "1:left_eye", etc.
     """
 
-    canvas = np.zeros(
-        (output_height, output_width, 3),
-        dtype=np.uint8
-    )
+    canvas = np.zeros((output_height, output_width, 3), dtype=np.uint8)
 
     keypoints = np.asarray(keypoints, dtype=np.float32)
 
     if keypoints.shape != (17, 2):
         raise ValueError(
-            f"Expected keypoints with shape (17, 2), "
-            f"but received {keypoints.shape}"
+            f"Expected keypoints with shape (17, 2), but received {keypoints.shape}"
         )
 
     # Scale coordinates from the original resolution to output resolution
@@ -108,7 +124,7 @@ def draw_keypoints(
             (round(x2), round(y2)),
             color=(0, 255, 0),
             thickness=line_thickness,
-            lineType=cv2.LINE_AA
+            lineType=cv2.LINE_AA,
         )
 
     # Draw keypoints and their indices
@@ -122,11 +138,7 @@ def draw_keypoints(
         y = round(y)
 
         # Create a deterministic point color
-        point_color = (
-            (idx * 100) % 255,
-            (idx * 100) % 255,
-            255
-        )
+        point_color = ((idx * 100) % 255, (idx * 100) % 255, 255)
 
         cv2.circle(
             canvas,
@@ -134,7 +146,7 @@ def draw_keypoints(
             point_radius,
             color=point_color,
             thickness=-1,
-            lineType=cv2.LINE_AA
+            lineType=cv2.LINE_AA,
         )
 
         if show_names:
@@ -145,7 +157,7 @@ def draw_keypoints(
         # Put the label slightly above and to the right of the point
         text_position = (
             min(x + point_radius + 4, output_width - 120),
-            max(y - point_radius - 4, 20)
+            max(y - point_radius - 4, 20),
         )
 
         # Black outline to keep text readable
@@ -157,7 +169,7 @@ def draw_keypoints(
             0.65,
             (0, 0, 0),
             thickness=4,
-            lineType=cv2.LINE_AA
+            lineType=cv2.LINE_AA,
         )
 
         cv2.putText(
@@ -168,7 +180,7 @@ def draw_keypoints(
             0.65,
             (255, 255, 255),
             thickness=2,
-            lineType=cv2.LINE_AA
+            lineType=cv2.LINE_AA,
         )
 
     return canvas
@@ -208,10 +220,9 @@ OUTPUT_HEIGHT = 720
 VIDEO_FPS = 40.0
 
 output_video_path = os.path.join(
-    os.getcwd(),
-    f"skeleton_keypoints_{sequence_filename}.mp4"
+    os.getcwd(), f"skeleton_keypoints_{sequence_filename}.mp4"
 )
-  
+
 # --------------------------------------------------
 # Load skeleton data
 # --------------------------------------------------
@@ -246,10 +257,7 @@ if skel_data.shape[2] not in (2, 3):
 fourcc = cv2.VideoWriter_fourcc(*"mp4v")
 
 video_writer = cv2.VideoWriter(
-    output_video_path,
-    fourcc,
-    VIDEO_FPS,
-    (OUTPUT_WIDTH, OUTPUT_HEIGHT)
+    output_video_path, fourcc, VIDEO_FPS, (OUTPUT_WIDTH, OUTPUT_HEIGHT)
 )
 
 if not video_writer.isOpened():
@@ -262,16 +270,9 @@ if not video_writer.isOpened():
 # Create a resizable display window
 window_name = "Skeleton Keypoints"
 
-cv2.namedWindow(
-    window_name,
-    cv2.WINDOW_NORMAL
-)
+cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
-cv2.resizeWindow(
-    window_name,
-    OUTPUT_WIDTH,
-    OUTPUT_HEIGHT
-)
+cv2.resizeWindow(window_name, OUTPUT_WIDTH, OUTPUT_HEIGHT)
 
 
 # --------------------------------------------------
@@ -279,12 +280,11 @@ cv2.resizeWindow(
 # --------------------------------------------------
 
 try:
-	for frame_idx, this_skeleton in enumerate(skel_data):
+    for frame_idx, this_skeleton in enumerate(skel_data):
+        # Use only x and y for drawing
+        keypoint_coordinates = this_skeleton[:, :2]
 
-		# Use only x and y for drawing
-		keypoint_coordinates = this_skeleton[:, :2]
-
-		canvas = draw_keypoints(
+        canvas = draw_keypoints(
             keypoints=keypoint_coordinates,
             source_width=SOURCE_WIDTH,
             source_height=SOURCE_HEIGHT,
@@ -292,10 +292,10 @@ try:
             output_height=OUTPUT_HEIGHT,
             point_radius=8,
             line_thickness=4,
-            show_names=False
+            show_names=False,
         )
 
-		cv2.putText(
+        cv2.putText(
             canvas,
             f"Frame: {frame_idx}",
             (20, 35),
@@ -303,26 +303,26 @@ try:
             0.8,
             (255, 255, 255),
             thickness=2,
-            lineType=cv2.LINE_AA
+            lineType=cv2.LINE_AA,
         )
 
-		cv2.putText(
-			canvas,
-			f"Sequence: {sequence_info}",
-			(20, 75),
-			cv2.FONT_HERSHEY_SIMPLEX,
-			0.8,
-			(255, 255, 255),
-			thickness=2,
-			lineType=cv2.LINE_AA
-		)
+        cv2.putText(
+            canvas,
+            f"Sequence: {sequence_info}",
+            (20, 75),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (255, 255, 255),
+            thickness=2,
+            lineType=cv2.LINE_AA,
+        )
 
-		video_writer.write(canvas)
-		cv2.imshow(window_name, canvas)
+        video_writer.write(canvas)
+        cv2.imshow(window_name, canvas)
 
-		if cv2.waitKey(round(1000 / VIDEO_FPS)) & 0xFF == ord("q"):
-			print("Rendering stopped by user.")
-			break
+        if cv2.waitKey(round(1000 / VIDEO_FPS)) & 0xFF == ord("q"):
+            print("Rendering stopped by user.")
+            break
 
 finally:
     video_writer.release()

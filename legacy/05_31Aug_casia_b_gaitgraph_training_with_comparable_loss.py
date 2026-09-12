@@ -1,21 +1,19 @@
 from __future__ import annotations
 
-from pathlib import Path
 import csv
 import json
 import os
 import pickle
 import random
 import sys
-from typing import Dict, List, Tuple
+from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from torch.utils.data import Dataset, DataLoader, Sampler
-import matplotlib.pyplot as plt
-from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+from sklearn.metrics import ConfusionMatrixDisplay, confusion_matrix
+from torch.utils.data import DataLoader, Dataset, Sampler
 from tqdm.auto import tqdm
-
 
 # =============================================================================
 # Experiment configuration
@@ -109,7 +107,7 @@ USE_EVAL_TIME_REVERSE = True
 # The normal shuffled/augmented training loss is still recorded separately as
 # the optimization loss, but is NOT plotted against validation loss.
 LOSS_EVAL_IDENTITIES_PER_BATCH = len(VAL_SUBJECTS)  # P = 15
-LOSS_EVAL_SAMPLES_PER_IDENTITY = 4                 # K = 4
+LOSS_EVAL_SAMPLES_PER_IDENTITY = 4  # K = 4
 LOSS_EVAL_NUM_BATCHES = int(os.environ.get("GAITGRAPH_LOSS_EVAL_BATCHES", "16"))
 LOSS_EVAL_SEED = SEED + 10_000
 COMPARABLE_SUPCON_POLICY = (
@@ -165,17 +163,17 @@ if not GAITGRAPH_SRC.exists():
 sys.path.insert(0, str(GAITGRAPH_SRC))
 
 try:
-    from datasets.graph import Graph
     from datasets.augmentation import (
-        MirrorPoses,
         FlipSequence,
-        PointNoise,
         JointNoise,
+        MirrorPoses,
         MultiInput,
+        PointNoise,
         ToTensor,
     )
+    from datasets.graph import Graph
     from losses import SupConLoss
-    import models.ResGCNv1 as ResGCNv1
+    from models import ResGCNv1
 except Exception as exc:
     raise ImportError(
         "Could not import the official GaitGraph modules. "
@@ -200,7 +198,7 @@ if torch.cuda.is_available():
 # =============================================================================
 
 
-def build_samples(subject_ids: List[str], sequences: List[str], views: List[str]):
+def build_samples(subject_ids: list[str], sequences: list[str], views: list[str]):
     samples = []
     missing = []
 
@@ -231,8 +229,7 @@ def build_samples(subject_ids: List[str], sequences: List[str], views: List[str]
     return samples, missing
 
 
-
-def condition_and_sequence_number(sequence_name: str) -> Tuple[str, int]:
+def condition_and_sequence_number(sequence_name: str) -> tuple[str, int]:
     condition, number = sequence_name.split("-")
     return condition, int(number)
 
@@ -253,7 +250,6 @@ if not train_samples:
     raise RuntimeError("No training files found. Check DATA_ROOT.")
 if not val_samples:
     raise RuntimeError("No validation files found. Check DATA_ROOT.")
-
 
 
 def load_raw_skeleton(path: Path) -> np.ndarray:
@@ -396,7 +392,6 @@ eval_transform = Compose(
 )
 
 
-
 def make_two_augmented_views(skeleton: np.ndarray):
     view1 = train_transform(skeleton.copy())
     view2 = train_transform(skeleton.copy())
@@ -447,7 +442,7 @@ class CASIABGaitGraphEvalDataset(Dataset):
         )
 
 
-class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
+class FixedIdentityBalancedBatchSampler(Sampler[list[int]]):
     """
     Fixed P x K batches for comparable SupCon loss evaluation.
 
@@ -469,7 +464,7 @@ class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
         self.samples_per_identity = samples_per_identity
         self.num_batches = num_batches
 
-        indices_by_subject: Dict[str, List[int]] = {}
+        indices_by_subject: dict[str, list[int]] = {}
         for index, sample in enumerate(samples):
             indices_by_subject.setdefault(sample["subject"], []).append(index)
 
@@ -492,7 +487,7 @@ class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
             )
 
         rng = random.Random(seed)
-        batches: List[List[int]] = []
+        batches: list[list[int]] = []
 
         for _ in range(num_batches):
             if identities_per_batch == len(subjects):
@@ -810,7 +805,7 @@ def collect_eval_embeddings(loader, desc: str):
     """Collect deterministic center-crop embeddings for detailed evaluation."""
 
     model.eval()
-    embeddings: Dict[Tuple[int, int, int, int], np.ndarray] = {}
+    embeddings: dict[tuple[int, int, int, int], np.ndarray] = {}
 
     for clips, subjects, conditions, sequence_numbers, views in tqdm(
         loader,
@@ -866,7 +861,6 @@ HISTORY_FIELDNAMES = [
 ]
 
 
-
 def write_training_history(history):
     """Write after every epoch so a Colab disconnect does not erase the table."""
 
@@ -876,7 +870,6 @@ def write_training_history(history):
         writer.writeheader()
         writer.writerows(history)
     temp_path.replace(TRAINING_HISTORY_PATH)
-
 
 
 def checkpoint_payload(
@@ -916,7 +909,6 @@ def checkpoint_payload(
     }
 
 
-
 def save_checkpoint(
     path: Path,
     *,
@@ -941,7 +933,6 @@ def save_checkpoint(
 # =============================================================================
 # Training
 # =============================================================================
-
 
 
 def run_training_phase(
@@ -1269,7 +1260,9 @@ global_epoch, history, best_state = run_training_phase(
 )
 
 phase1_metrics = {
-    key: value for key, value in history[-1].items() if key not in {"phase", "phase_epoch"}
+    key: value
+    for key, value in history[-1].items()
+    if key not in {"phase", "phase_epoch"}
 }
 save_checkpoint(
     PHASE1_CHECKPOINT,
@@ -1487,9 +1480,7 @@ for i, probe_name in enumerate(probe_names):
     plt.plot(view_angles, rank1_by_view[i] * 100.0, marker="o", label=probe_name)
 plt.xlabel("Probe view angle (degrees)")
 plt.ylabel("Rank-1 (%)")
-plt.title(
-    f"Validation Rank-1 by camera view — selected epoch {selected_epoch}"
-)
+plt.title(f"Validation Rank-1 by camera view — selected epoch {selected_epoch}")
 plt.xticks(view_angles)
 plt.legend()
 plt.tight_layout()
