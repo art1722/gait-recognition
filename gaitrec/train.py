@@ -215,9 +215,20 @@ def run_training_phase(
                     f"Non-finite optimization loss at epoch {global_epoch}"
                 )
             scaler.scale(loss).backward()
+
+            scale_before = scaler.get_scale()
             scaler.step(optimizer)
             scaler.update()
-            scheduler.step()
+
+            optimizer_step_skipped = scaler.get_scale() < scale_before
+            if optimizer_step_skipped:
+                print(
+                    f"[AMP] Skipped optimizer update at epoch "
+                    f"{global_epoch}, batch {batch_index}; "
+                    "scheduler held."
+                )
+            else:
+                scheduler.step()
 
             total_loss += loss.item() * batch_size
             total_samples += batch_size
