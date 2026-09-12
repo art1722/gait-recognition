@@ -1,0 +1,9 @@
+# Use the same torch/CUDA environment as the baseline for real regression.
+# Install the appropriate PyTorch build for your machine first if absent.
+torch>=2.0
+numpy
+PyYAML
+tqdm
+opencv-python-headless
+matplotlib
+scikit-learn
