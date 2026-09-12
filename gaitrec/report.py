@@ -1,4 +1,4 @@
-"""Evaluation reporting. Training-history plotting will be migrated in Batch 3."""
+"""Evaluation reporting and atomic training-history CSV output."""
 
 from __future__ import annotations
 import csv
@@ -144,3 +144,129 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
     with (folder / "evaluation_metadata.json").open("w", encoding="utf-8") as file:
         json.dump(metadata, file, indent=2, allow_nan=False)
     return csv_path
+
+
+HISTORY_FIELDNAMES = [
+    "epoch",
+    "phase",
+    "phase_epoch",
+    "learning_rate",
+    "train_supcon_loss",
+    "train_eval_supcon_loss",
+    "train_retrieval_accuracy",
+    "val_supcon_loss",
+    "val_nm_rank1_percent",
+    "val_bg_rank1_percent",
+    "val_cl_rank1_percent",
+    "val_mean_rank1_percent",
+    "train_subset_nm_rank1_percent",
+    "train_subset_bg_rank1_percent",
+    "train_subset_cl_rank1_percent",
+    "train_subset_mean_rank1_percent",
+]
+
+
+def write_training_history(history, path):
+    """Write after every epoch so a Colab disconnect does not erase the table."""
+
+    temp_path = Path(path).with_suffix(".csv.tmp")
+    with open(temp_path, "w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=HISTORY_FIELDNAMES)
+        writer.writeheader()
+        writer.writerows(history)
+    temp_path.replace(Path(path))
+
+
+def write_training_metadata(
+    runtime,
+    training,
+    *,
+    selected,
+    selected_epoch,
+    eval_loss,
+    train_loss,
+    result,
+    plot_paths,
+):
+    """Training provenance with JSON null for unmeasured/non-finite fields."""
+    from dataclasses import asdict
+    import hashlib
+    import math
+    import subprocess
+    import sys
+    import torch
+
+    cfg = runtime.cfg
+    digest = hashlib.sha256()
+    with selected.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    try:
+        commit = subprocess.check_output(
+            ["git", "-C", str(cfg.gaitgraph_repo), "rev-parse", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        dirty = bool(
+            subprocess.check_output(
+                ["git", "-C", str(cfg.gaitgraph_repo), "status", "--porcelain"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+        )
+    except (OSError, subprocess.CalledProcessError):
+        commit, dirty = None, None
+
+    def clean(value):
+        if isinstance(value, Path):
+            return str(value)
+        if isinstance(value, dict):
+            return {k: clean(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [clean(v) for v in value]
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        return value
+
+    metadata = clean(
+        {
+            "operation": "train",
+            "config": asdict(cfg),
+            "completed_epoch": training["completed_epoch"],
+            "selected_epoch": selected_epoch,
+            "selected_checkpoint": selected.resolve(),
+            "checkpoint_sha256": digest.hexdigest(),
+            "selected_checkpoint_policy": cfg.selected_checkpoint,
+            "configured_schedule_epochs": cfg.schedule_epochs,
+            "stopped_before_schedule_end": training["completed_epoch"]
+            < sum(cfg.schedule_epochs),
+            "smoke_run": cfg.is_smoke_test,
+            "max_batches_per_epoch": cfg.max_batches_per_epoch,
+            "per_epoch_evaluation": cfg.per_epoch_eval,
+            "test_evaluated_after_training": cfg.split == "final",
+            "train_subjects": cfg.train_subjects,
+            "eval_subjects": cfg.eval_subjects,
+            "reserved_test_subjects": cfg.reserved_test_subjects,
+            "best_state": training["best_state"],
+            "selected_train_eval_supcon_loss": train_loss,
+            "selected_eval_supcon_loss": eval_loss,
+            "rank1_nm_bg_cl_percent": (result["rank1_means"] * 100).tolist(),
+            "rank1_macro_mean_percent": result["rank1_macro_mean"] * 100,
+            "same_view_excluded": True,
+            "training_history": cfg.training_history_path,
+            "training_plots": plot_paths,
+            "device": str(runtime.device),
+            "use_amp": runtime.use_amp,
+            "python_version": sys.version,
+            "torch_version": str(torch.__version__),
+            "numpy_version": str(np.__version__),
+            "upstream_git_commit": commit,
+            "upstream_worktree_dirty": dirty,
+            **runtime.data_stats,
+        }
+    )
+    with (cfg.output_dir / "experiment_metadata.json").open(
+        "w", encoding="utf-8"
+    ) as stream:
+        json.dump(metadata, stream, indent=2, allow_nan=False)
+    return metadata
