@@ -1,104 +1,84 @@
+"""Explicit adapter for the official GaitGraph source; safe to import on its own."""
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
-from typing import Optional
+from types import ModuleType
+from typing import Any
+import sys
 
 
-@dataclass
-class GaitGraphModules:
-    """Handles to the official GaitGraph symbols we use.
-
-    Bundled so callers get one object instead of importing six names from a
-    module whose contents only exist after load_gaitgraph() has run.
-    """
-
-    Graph: type
-    MirrorPoses: type
-    FlipSequence: type
-    PointNoise: type
-    JointNoise: type
-    MultiInput: type
-    ToTensor: type
-    SupConLoss: type
-    ResGCNv1: object
+@dataclass(frozen=True)
+class GaitGraphComponents:
+    Graph: Any
+    MirrorPoses: Any
+    FlipSequence: Any
+    PointNoise: Any
+    JointNoise: Any
+    MultiInput: Any
+    ToTensor: Any
+    SupConLoss: Any
+    ResGCNv1: ModuleType
 
 
-_CACHE: Optional[GaitGraphModules] = None
-
-
-def load_gaitgraph(repo_path: Path) -> GaitGraphModules:
-    """Locate the official GaitGraph source and import the symbols we use.
-
-    Args:
-        repo_path: path to the cloned GaitGraph repo (the folder containing
-            `src/`). Passed in explicitly (typically cfg.gaitgraph_repo).
-
-    Returns:
-        A GaitGraphModules bundle. Cached after the first successful call.
-    """
-    global _CACHE
-    if _CACHE is not None:
-        return _CACHE
-
-    repo_path = Path(repo_path)
-    src = repo_path / "src"
-
-    if not src.exists():
-        raise FileNotFoundError(
-            "Official GaitGraph source was not found.\n\n"
-            f"Expected: {src}\n\n"
-            "Clone it with:\n"
-            "  git clone https://github.com/tteepe/GaitGraph.git external/GaitGraph\n\n"
-            "or set the gaitgraph_repo config value / GAITGRAPH_REPO env-var to "
-            "the repository path."
-        )
-
-    if str(src) not in sys.path:
-        sys.path.insert(0, str(src))
-
+def _inside(path, root):
     try:
-        from datasets.graph import Graph
-        from datasets.augmentation import (
-            MirrorPoses,
-            FlipSequence,
-            PointNoise,
-            JointNoise,
-            MultiInput,
-            ToTensor,
-        )
-        from losses import SupConLoss
-        import models.ResGCNv1 as ResGCNv1
-    except Exception as exc:
-        raise ImportError(
-            "Could not import the official GaitGraph modules. "
-            "Install the dependencies required by the GaitGraph repository, "
-            "then run again."
-        ) from exc
-
-    _CACHE = GaitGraphModules(
-        Graph=Graph,
-        MirrorPoses=MirrorPoses,
-        FlipSequence=FlipSequence,
-        PointNoise=PointNoise,
-        JointNoise=JointNoise,
-        MultiInput=MultiInput,
-        ToTensor=ToTensor,
-        SupConLoss=SupConLoss,
-        ResGCNv1=ResGCNv1,
-    )
-    return _CACHE
+        Path(path).resolve().relative_to(root)
+        return True
+    except (ValueError, TypeError):
+        return False
 
 
-def build_graph(repo_path: Path, layout: str = "coco"):
-    """Construct the COCO graph object (graph = Graph("coco")).
+def load_gaitgraph(repo_path: str | Path) -> GaitGraphComponents:
+    """Load the exact legacy symbols from an explicitly selected repository.
 
-    The graph is shared state: transforms need graph.connect_joint, and the
-    model builder needs graph.A and graph.parts.
-
-    Building it once here and passing it down avoids three modules
-    each constructing their own.
+    Generic upstream package names (datasets, losses, models) can collide with
+    other libraries. Refuse already-loaded foreign modules instead of silently
+    using them or deleting unrelated modules from sys.modules. Call at startup,
+    before concurrent inference/training work, and use one upstream repo/process.
     """
-    modules = load_gaitgraph(repo_path)
-    return modules.Graph(layout)
+    src = (Path(repo_path) / "src").resolve()
+    if not src.is_dir():
+        raise FileNotFoundError(
+            f"Official GaitGraph source not found: {src}. "
+            "Place the upstream repository in external/GaitGraph or configure gaitgraph_repo."
+        )
+    prefixes = ("datasets", "losses", "models")
+    for name, module in tuple(sys.modules.items()):
+        if any(name == prefix or name.startswith(prefix + ".") for prefix in prefixes):
+            origin = getattr(module, "__file__", None)
+            if origin is None or not _inside(origin, src):
+                raise ImportError(
+                    f"Module collision: {name!r} is already loaded from {origin!r}, "
+                    f"outside {src}. Start a fresh process and load GaitGraph first."
+                )
+    # Retain upstream src for any later absolute imports inside GaitGraph.
+    source_path = str(src)
+    inserted = not sys.path or sys.path[0] != source_path
+    before = set(sys.modules)
+    if inserted:
+        sys.path.insert(0, source_path)
+    try:
+        graph = import_module("datasets.graph")
+        augmentation = import_module("datasets.augmentation")
+        losses = import_module("losses")
+        resgcn = import_module("models.ResGCNv1")
+        for module in (graph, augmentation, losses, resgcn):
+            if not _inside(getattr(module, "__file__", None), src):
+                raise ImportError(f"Unexpected module origin: {module.__name__}")
+        return GaitGraphComponents(
+            Graph=graph.Graph, MirrorPoses=augmentation.MirrorPoses,
+            FlipSequence=augmentation.FlipSequence, PointNoise=augmentation.PointNoise,
+            JointNoise=augmentation.JointNoise, MultiInput=augmentation.MultiInput,
+            ToTensor=augmentation.ToTensor, SupConLoss=losses.SupConLoss, ResGCNv1=resgcn,
+        )
+    except Exception as exc:
+        if inserted:
+            sys.path.remove(source_path)
+        # Clear only upstream modules introduced by this failed call, so retry is safe.
+        for name in set(sys.modules) - before:
+            module = sys.modules.get(name)
+            if _inside(getattr(module, "__file__", None), src):
+                del sys.modules[name]
+        raise ImportError(f"Could not load GaitGraph from {src}: {exc}") from exc

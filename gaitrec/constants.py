@@ -1,4 +1,4 @@
-from __future__ import annotations
+"""Fixed CASIA-B protocol definitions, extracted unchanged from legacy 08_2."""
 
 VIEWS = [
     "000",
@@ -26,4 +26,3 @@ PROBE_CL_SEQUENCES = ["cl-01", "cl-02"]
 
 NUM_KEYPOINTS = 17
 INPUT_CHANNELS = 3
-SEQ_LEN = 60
