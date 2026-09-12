@@ -1,0 +1,26 @@
+# Standalone flat preset; no inheritance or automatic base.yaml merge.
+# Paths come from --data-root / --gaitgraph-repo or their environment variables.
+# Always pass --split and a NEW --output-dir to the training/evaluation CLI.
+# CLI > environment > this YAML > built-in defaults.
+# Explicit null here does not clear an environment-variable override.
+experiment: mock_2_0
+split: dev
+selected_checkpoint: best_val_rank1
+run_until_epoch: null
+eval_only_checkpoint: null
+sequence_length: 60
+network_name: resgcn-n39-r8
+embedding_dim: 128
+batch_size: 64
+weight_decay: 1.0e-05
+supcon_temperature: 0.01
+phase1_max_lr: 0.01
+phase2_max_lr: 1.0e-05
+mirror_probability: 0.5
+reverse_probability: 0.5
+point_noise_std: 0.05
+joint_noise_std: 0.1
+num_workers: 0
+seed: 0
+use_eval_time_reverse: true
+loss_eval_num_batches: 2
