@@ -81,6 +81,148 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
             writer.writerow(["true/pred"] + [f"{x:03d}" for x in labels])
             for label, row in zip(labels, matrix):
                 writer.writerow([f"{label:03d}"] + row.tolist())
+    prediction_records = result.get("prediction_records", [])
+
+    if prediction_records:
+        prediction_details_path = folder / f"{cfg.eval_label}_prediction_details.csv"
+
+        base_fieldnames = [
+            "probe_condition_name",
+            "probe_condition_id",
+            "true_subject",
+            "predicted_subject",
+            "probe_sequence",
+            "probe_view",
+            "gallery_subject",
+            "gallery_condition_id",
+            "gallery_sequence",
+            "gallery_view",
+            "distance",
+            "correct",
+        ]
+        extra_fieldnames = [
+            key for key in prediction_records[0] if key not in base_fieldnames
+        ]
+        fieldnames = base_fieldnames + extra_fieldnames
+
+        with prediction_details_path.open(
+            "w",
+            newline="",
+            encoding="utf-8",
+        ) as stream:
+            writer = csv.DictWriter(
+                stream,
+                fieldnames=fieldnames,
+            )
+            writer.writeheader()
+            writer.writerows(prediction_records)
+
+    confidence_stats = result.get("confidence_stats", {})
+    if confidence_stats:
+        condition_names = {0: "NM", 1: "BG", 2: "CL"}
+        confidence_rows = []
+        for (subject, condition_id, sequence, view), stats in sorted(
+            confidence_stats.items()
+        ):
+            confidence_rows.append(
+                {
+                    "subject": int(subject),
+                    "condition_id": int(condition_id),
+                    "condition": condition_names[int(condition_id)],
+                    "sequence": int(sequence),
+                    "view": int(view),
+                    **stats,
+                }
+            )
+
+        confidence_path = folder / f"{cfg.eval_label}_confidence_by_clip.csv"
+        confidence_fieldnames = list(confidence_rows[0].keys())
+        with confidence_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=confidence_fieldnames)
+            writer.writeheader()
+            writer.writerows(confidence_rows)
+
+    if prediction_records and "probe_mean_confidence" in prediction_records[0]:
+        # Correct-vs-incorrect confidence summary by condition.
+        summary_path = folder / f"{cfg.eval_label}_confidence_correct_vs_incorrect.csv"
+        summary_rows = []
+        for probe in PROBES:
+            for correct_value in (False, True):
+                rows = [
+                    row
+                    for row in prediction_records
+                    if row["probe_condition_name"] == probe
+                    and bool(row["correct"]) == correct_value
+                ]
+                if not rows:
+                    continue
+                values = np.asarray(
+                    [row["probe_mean_confidence"] for row in rows], dtype=float
+                )
+                summary_rows.append(
+                    {
+                        "probe_condition_name": probe,
+                        "correct": correct_value,
+                        "n_predictions": len(rows),
+                        "mean_confidence": float(values.mean()),
+                        "median_confidence": float(np.median(values)),
+                        "p10_confidence": float(np.percentile(values, 10)),
+                    }
+                )
+        with summary_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(summary_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(summary_rows)
+
+        # Accuracy by within-condition confidence quartile. Each row here is one
+        # probe-vs-gallery-view retrieval decision, matching the Rank-1 protocol.
+        accuracy_path = folder / f"{cfg.eval_label}_accuracy_vs_confidence.csv"
+        accuracy_rows = []
+        for probe in PROBES:
+            rows = [
+                row
+                for row in prediction_records
+                if row["probe_condition_name"] == probe
+            ]
+            if not rows:
+                continue
+            values = np.asarray(
+                [row["probe_mean_confidence"] for row in rows], dtype=float
+            )
+            edges = np.quantile(values, [0.0, 0.25, 0.5, 0.75, 1.0])
+            for quartile_index in range(4):
+                lo = edges[quartile_index]
+                hi = edges[quartile_index + 1]
+                if quartile_index < 3:
+                    selected = [
+                        row for row in rows if lo <= row["probe_mean_confidence"] < hi
+                    ]
+                else:
+                    selected = [
+                        row for row in rows if lo <= row["probe_mean_confidence"] <= hi
+                    ]
+                if not selected:
+                    continue
+                correct_count = sum(bool(row["correct"]) for row in selected)
+                selected_values = np.asarray(
+                    [row["probe_mean_confidence"] for row in selected], dtype=float
+                )
+                accuracy_rows.append(
+                    {
+                        "probe_condition_name": probe,
+                        "confidence_quartile": f"Q{quartile_index + 1}",
+                        "confidence_min": float(lo),
+                        "confidence_max": float(hi),
+                        "n_predictions": len(selected),
+                        "mean_confidence": float(selected_values.mean()),
+                        "accuracy_percent": 100.0 * correct_count / len(selected),
+                    }
+                )
+        with accuracy_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(accuracy_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(accuracy_rows)
+
     if plots:
         import matplotlib
 

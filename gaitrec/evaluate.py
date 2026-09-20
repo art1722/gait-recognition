@@ -6,10 +6,34 @@ import numpy as np
 import torch
 from tqdm.auto import tqdm
 from .constants import VIEWS
+
+KEYPOINT_NAMES = [
+    "nose",
+    "left_eye",
+    "right_eye",
+    "left_ear",
+    "right_ear",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle",
+]
 from .inference import embed_batch
 
 
-def evaluate_casia_b_rank1(embeddings, collect_predictions: bool = False):
+def evaluate_casia_b_rank1(
+    embeddings,
+    collect_predictions: bool = False,
+    confidence_stats=None,
+):
     """
     Evaluate CASIA-B cross-view Rank-1.
 
@@ -101,22 +125,30 @@ def evaluate_casia_b_rank1(embeddings, collect_predictions: bool = False):
                     gallery_sequence = int(nearest_gallery_key[2])
                     nearest_gallery_view = int(nearest_gallery_key[3])
 
-                    prediction_records.append(
-                        {
-                            "probe_condition_name": probe_name,
-                            "probe_condition_id": int(condition_id),
-                            "true_subject": int(true_subject),
-                            "predicted_subject": int(predicted_subject),
-                            "probe_sequence": int(sequence_number),
-                            "probe_view": int(probe_angle),
-                            "gallery_subject": gallery_subject,
-                            "gallery_condition_id": gallery_condition,
-                            "gallery_sequence": gallery_sequence,
-                            "gallery_view": nearest_gallery_view,
-                            "distance": float(distances[nearest_index]),
-                            "correct": bool(predicted_subject == true_subject),
-                        }
-                    )
+                    record = {
+                        "probe_condition_name": probe_name,
+                        "probe_condition_id": int(condition_id),
+                        "true_subject": int(true_subject),
+                        "predicted_subject": int(predicted_subject),
+                        "probe_sequence": int(sequence_number),
+                        "probe_view": int(probe_angle),
+                        "gallery_subject": gallery_subject,
+                        "gallery_condition_id": gallery_condition,
+                        "gallery_sequence": gallery_sequence,
+                        "gallery_view": nearest_gallery_view,
+                        "distance": float(distances[nearest_index]),
+                        "correct": bool(predicted_subject == true_subject),
+                    }
+
+                    if confidence_stats is not None and key in confidence_stats:
+                        record.update(
+                            {
+                                f"probe_{name}": value
+                                for name, value in confidence_stats[key].items()
+                            }
+                        )
+
+                    prediction_records.append(record)
 
     accuracy = np.divide(
         correct,
@@ -151,6 +183,7 @@ def evaluate_casia_b_rank1(embeddings, collect_predictions: bool = False):
         "rank1_macro_mean": rank1_macro_mean,
         "predictions_by_condition": predictions_by_condition,
         "prediction_records": prediction_records,
+        "confidence_stats": confidence_stats or {},
     }
 
 
@@ -214,18 +247,41 @@ def compute_comparable_supcon_loss(
 
 @torch.no_grad()
 def collect_eval_embeddings(
-    loader, desc: str, *, model, device, use_amp: bool, use_time_reverse: bool = True
+    loader,
+    desc: str,
+    *,
+    model,
+    device,
+    use_amp: bool,
+    use_time_reverse: bool = True,
+    collect_confidence: bool = False,
 ):
-    """Collect deterministic center-crop embeddings for detailed evaluation."""
+    """
+    Collect deterministic center-crop embeddings for detailed evaluation.
+
+    When ``collect_confidence`` is true, also return per-clip confidence
+    summaries computed from the exact deterministic clip fed to the model.
+    The expected clip shape is (B, 1, 3, T, 17), where channel 2 is HRNet
+    keypoint confidence.
+    """
 
     model.eval()
     embeddings: Dict[Tuple[int, int, int, int], np.ndarray] = {}
+    confidence_stats: Dict[Tuple[int, int, int, int], dict] = {}
 
     for clips, subjects, conditions, sequence_numbers, views in tqdm(
         loader,
         desc=desc,
         unit="batch",
     ):
+        if collect_confidence:
+            if clips.ndim != 5 or clips.shape[1] != 1 or clips.shape[2] < 3:
+                raise ValueError(
+                    "Expected evaluation clips with shape (B,1,3,T,17) "
+                    f"for confidence analysis, got {tuple(clips.shape)}"
+                )
+            confidence_batch = clips[:, 0, 2, :, :].detach().cpu().numpy()
+
         output = embed_batch(
             model,
             clips,
@@ -243,6 +299,23 @@ def collect_eval_embeddings(
             )
             embeddings[key] = output[i]
 
+            if collect_confidence:
+                confidence = confidence_batch[i]
+                flat = confidence.reshape(-1)
+                stats = {
+                    "mean_confidence": float(np.mean(flat)),
+                    "median_confidence": float(np.median(flat)),
+                    "min_confidence": float(np.min(flat)),
+                    "p10_confidence": float(np.percentile(flat, 10)),
+                    "low_conf_fraction_lt_0_5": float(np.mean(flat < 0.5)),
+                }
+                joint_means = np.mean(confidence, axis=0)
+                for joint_name, value in zip(KEYPOINT_NAMES, joint_means):
+                    stats[f"joint_mean_{joint_name}"] = float(value)
+                confidence_stats[key] = stats
+
+    if collect_confidence:
+        return embeddings, confidence_stats
     return embeddings
 
 

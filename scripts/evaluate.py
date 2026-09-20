@@ -145,13 +145,14 @@ def main(argv=None):
         f"Evaluating {cfg.eval_label}: {cfg.eval_subjects[0]}–{cfg.eval_subjects[-1]}, "
         f"epoch={epoch}, clips={len(samples)}, device={device}, AMP={use_amp}"
     )
-    embeddings = collect_eval_embeddings(
+    embeddings, confidence_stats = collect_eval_embeddings(
         loader,
         "Evaluation embeddings",
         model=model,
         device=device,
         use_amp=use_amp,
         use_time_reverse=cfg.use_eval_time_reverse,
+        collect_confidence=True,
     )
     if len(embeddings) != len(samples) or not all(
         np.isfinite(v).all() for v in embeddings.values()
@@ -159,7 +160,11 @@ def main(argv=None):
         raise FloatingPointError(
             "Missing, duplicate, or non-finite evaluation embeddings"
         )
-    result = evaluate_casia_b_rank1(embeddings, collect_predictions=True)
+    result = evaluate_casia_b_rank1(
+        embeddings,
+        collect_predictions=True,
+        confidence_stats=confidence_stats,
+    )
     if not np.isfinite(result["rank1_by_view"]).all():
         raise ValueError(
             "Incomplete view/condition coverage; cannot report a complete CASIA-B table"
