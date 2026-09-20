@@ -41,6 +41,7 @@ def evaluate_casia_b_rank1(embeddings, collect_predictions: bool = False):
     predictions_by_condition = {
         probe_name: {"true": [], "pred": []} for probe_name in probe_names
     }
+    prediction_records = []
 
     for gallery_index, gallery_angle in enumerate(view_angles):
         gallery_at_angle = {
@@ -90,6 +91,33 @@ def evaluate_casia_b_rank1(embeddings, collect_predictions: bool = False):
                         predicted_subject
                     )
 
+                    condition_id = key[1]
+                    sequence_number = key[2]
+
+                    nearest_gallery_key = gallery_keys[nearest_index]
+
+                    gallery_subject = int(nearest_gallery_key[0])
+                    gallery_condition = int(nearest_gallery_key[1])
+                    gallery_sequence = int(nearest_gallery_key[2])
+                    nearest_gallery_view = int(nearest_gallery_key[3])
+
+                    prediction_records.append(
+                        {
+                            "probe_condition_name": probe_name,
+                            "probe_condition_id": int(condition_id),
+                            "true_subject": int(true_subject),
+                            "predicted_subject": int(predicted_subject),
+                            "probe_sequence": int(sequence_number),
+                            "probe_view": int(probe_angle),
+                            "gallery_subject": gallery_subject,
+                            "gallery_condition_id": gallery_condition,
+                            "gallery_sequence": gallery_sequence,
+                            "gallery_view": nearest_gallery_view,
+                            "distance": float(distances[nearest_index]),
+                            "correct": bool(predicted_subject == true_subject),
+                        }
+                    )
+
     accuracy = np.divide(
         correct,
         total,
@@ -122,6 +150,7 @@ def evaluate_casia_b_rank1(embeddings, collect_predictions: bool = False):
         "rank1_means": rank1_means,
         "rank1_macro_mean": rank1_macro_mean,
         "predictions_by_condition": predictions_by_condition,
+        "prediction_records": prediction_records,
     }
 
 
