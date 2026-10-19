@@ -7,5 +7,5 @@ name = "gaitrec"
 version = "0.1.0"
 requires-python = ">=3.10"
 
-[tool.setuptools]
-packages = ["gaitrec"]
+[tool.setuptools.packages.find]
+include = ["gaitrec*"]
