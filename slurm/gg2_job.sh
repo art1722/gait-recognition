@@ -23,7 +23,7 @@
 
 set -e
 module load Mamba/23.11.0-0
-source /project/lt200384-ff_bio/art/envs/gaitrec-venv/bin/activate
+conda activate /project/lt200384-ff_bio/art/envs/gg2
 set -u
 set -o pipefail
 cd /project/lt200384-ff_bio/art/gait_recognition/gait-recognition
