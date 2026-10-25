@@ -1,8 +1,8 @@
 #!/bin/bash -l
-# Internal runner for the four named jobs. Python runs only on allocated nodes.
+# Internal runner. Optional third argument selects a final epoch from dev JSON.
 set -e
-if (( $# != 2 )); then
-    echo 'Usage: run_gg2_snapshot.sh CONFIG_YAML JOB_SCRIPT' >&2
+if (( $# != 2 && $# != 3 )); then
+    echo 'Usage: run_gg2_snapshot.sh CONFIG_YAML JOB_SCRIPT [DEV_CONFIG_YAML]' >&2
     exit 2
 fi
 module load Mamba/23.11.0-0
@@ -51,6 +51,17 @@ find "$SNAPSHOT" -type f -name '*.py' -exec sha256sum {} + > "$REPRO_DIR/source_
 sha256sum "$REPRO_DIR/config.yaml" "$REPRO_DIR/job.sh" "$REPRO_DIR/runner.sh" > "$REPRO_DIR/launch_sha256sums.txt"
 python -m pip freeze > "$REPRO_DIR/pip-freeze.txt"
 conda list --explicit > "$REPRO_DIR/conda-explicit.txt"
+if (( $# == 3 )); then
+    cp "$3" "$REPRO_DIR/dev_config.yaml"
+    cp "$REPRO_DIR/config.yaml" "$REPRO_DIR/final_template.yaml"
+    python "$SNAPSHOT/scripts/gg2_resolve_dev_epoch.py" \
+        --dev-config "$REPRO_DIR/dev_config.yaml" \
+        --final-config "$REPRO_DIR/final_template.yaml" \
+        --output "$REPRO_DIR/config.yaml" > "$REPRO_DIR/epoch_selection.log"
+    cat "$REPRO_DIR/epoch_selection.log"
+    sha256sum "$REPRO_DIR/config.yaml" "$REPRO_DIR/dev_config.yaml" \
+        "$REPRO_DIR/final_template.yaml" >> "$REPRO_DIR/launch_sha256sums.txt"
+fi
 python "$SNAPSHOT/scripts/gg2_run.py" --config "$REPRO_DIR/config.yaml" --print-config \
     > "$REPRO_DIR/resolved_config.json"
 
