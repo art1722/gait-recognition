@@ -1,0 +1,67 @@
+# gg2-aug-spatial10: self-contained configuration, no command-line overrides.
+# epochs is the cosine horizon. final_selected_epoch only sets the stopping point.
+# Per-experiment cache/workspace avoids simultaneous writes to a shared cache.
+project_dir: /project/lt200384-ff_bio/art/gait_recognition/gg2
+workspace: /project/lt200384-ff_bio/art/gait_recognition/gg2/workspaces/nm_adabn60_v4_aug_spatial10_dev
+data_source: direct
+data_root: /project/lt200384-ff_bio/datasets/CASIA-B_HRNet
+dataset_zip_name: CASIA-B_HRNet.zip
+dataset_folder_name: CASIA-B_HRNet
+assets_dir: /project/lt200384-ff_bio/art/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
+allow_download: false
+known_missing_eval_clips:
+- 094/nm-01/000/000.pkl
+- 094/nm-03/000/000.pkl
+- 109/nm-01/144/144.pkl
+stage: train
+sequence_length: 60
+run_official_casia_b: false
+export_identity_confusion: true
+confusion_prediction_paths: []
+export_result_zip: false
+existing_history_paths: []
+comparison_run_dirs: []
+mode: dev
+run_name: nm_adabn60_v4_aug_spatial10
+model_variants:
+- alphapose
+initialization: oumvlp
+trainable_scope: last_blocks
+last_backbone_blocks: 2
+resume: true
+adabn_scope: all
+epochs: 60
+learning_rate: 0.0001
+min_learning_rate: 1.0e-06
+weight_decay: 0.0
+temperature: 0.01
+identities_per_batch: 8
+clips_per_id: 2
+augmented_views: 2
+steps_per_epoch: null
+temporal_flip_p: 0.5
+left_right_flip_p: 0.5
+gradient_clip_norm: 5.0
+seed: 0
+joint_noise_xy: 1.0
+point_noise_xy: 0.5
+point_noise_confidence: 0.05
+random_move:
+- 3
+- 1
+plot_train_val_loss: true
+loss_eval_every_epochs: 1
+loss_diagnostic_batches: 4
+loss_diagnostic_seed: 0
+eval_every_epochs: 5
+eval_batch_size: 16
+use_tta: true
+compare_frozen_baseline: true
+checkpoint_every_steps: 50
+session_max_steps: null
+stop_after_epoch: null
+final_selected_epoch: null
+require_gpu: true
+persistent_cache: false
+torch_threads: 4
+progress_bars: false

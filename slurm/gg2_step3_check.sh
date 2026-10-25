@@ -1,0 +1,26 @@
+#!/bin/bash -l
+# Run checks on a compute node before submitting the training jobs.
+#SBATCH --job-name=gg2-step3-check
+#SBATCH --account=lt200384
+#SBATCH --partition=gpu
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --gres=gpu:a100:1
+#SBATCH --mem=32G
+#SBATCH --time=00:15:00
+#SBATCH --output=/project/lt200384-ff_bio/art/slurm_outputs/%x-%j.out
+#SBATCH --error=/project/lt200384-ff_bio/art/slurm_outputs/%x-%j.err
+
+set -e
+module load Mamba/23.11.0-0
+conda activate /project/lt200384-ff_bio/art/envs/gg2
+set -u
+set -o pipefail
+cd /project/lt200384-ff_bio/art/gait_recognition/gait-recognition
+export PYTHONUNBUFFERED=1 MPLBACKEND=Agg OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+python -m pytest -q tests/test_gg2_*.py
+for config in configs/gg2_final200_full.yaml configs/gg2_final200_ep055.yaml \
+              configs/gg2_dev60_aug_official.yaml configs/gg2_dev60_aug_spatial10.yaml; do
+    python scripts/gg2_run.py --config "$config" --print-config
+done

@@ -12,6 +12,7 @@ Precedence: CLI ``--set`` > YAML > defaults below. Defaults = V3 dev notebook.
 from __future__ import annotations
 
 import re
+import math
 from dataclasses import dataclass, field, fields, asdict
 from pathlib import Path
 from typing import Any, Optional
@@ -72,6 +73,13 @@ class GG2Config:
     left_right_flip_p: float = 0.5
     gradient_clip_norm: float = 5.0
     seed: int = 0
+
+    # --- optional training-only spatial augmentation (uniform half-widths) ---
+    # All zero preserves the V3/V4 baseline, including RNG use and confidence values.
+    joint_noise_xy: float = 0.0
+    point_noise_xy: float = 0.0
+    point_noise_confidence: float = 0.0
+    random_move: list = field(default_factory=lambda: [0.0, 0.0])
 
     # --- evaluation / checkpoints ---
     plot_train_val_loss: bool = True
@@ -204,7 +212,30 @@ class GG2Config:
             raise ValueError("Invalid learning rate, weight decay, temperature, or gradient clipping")
         if not (0 <= self.temporal_flip_p <= 1 and 0 <= self.left_right_flip_p <= 1):
             raise ValueError("Flip probabilities must be between 0 and 1")
+        for name in ["joint_noise_xy", "point_noise_xy", "point_noise_confidence"]:
+            value = getattr(self, name)
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value < 0):
+                raise ValueError(f"{name} must be a finite nonnegative number")
+        if (not isinstance(self.random_move, (list, tuple)) or len(self.random_move) != 2
+                or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                       or not math.isfinite(v) or v < 0 for v in self.random_move)):
+            raise ValueError("random_move must contain two finite nonnegative half-widths [x, y]")
         return self
+
+
+def spatial_augmentation_config(cfg):
+    """Pure-data fingerprint entry; None keeps every old training fingerprint unchanged."""
+    if not (cfg.joint_noise_xy or cfg.point_noise_xy or cfg.point_noise_confidence or any(cfg.random_move)):
+        return None
+    return {
+        "version": "gg2-spatial-uniform-v1",
+        "joint_noise_xy": float(cfg.joint_noise_xy),
+        "point_noise_xy": float(cfg.point_noise_xy),
+        "point_noise_confidence": float(cfg.point_noise_confidence),
+        "random_move": [float(v) for v in cfg.random_move],
+        "point_confidence_policy": "clip_0_1_if_point_noise_enabled",
+    }
 
 
 def _known_fields():

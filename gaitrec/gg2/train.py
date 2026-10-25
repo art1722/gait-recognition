@@ -1,6 +1,8 @@
 """Balanced NM fine-tuning with resumable plain-PyTorch checkpoints (V3 cell 11).
 
-Unchanged logic. Former notebook globals are now explicit arguments:
+Baseline behavior is preserved when spatial augmentation is disabled.
+Optional spatial transforms run only in BalancedNMBatches.augment.
+Former notebook globals are now explicit arguments:
 ``src``, ``sequence_length``, ``loss_diagnostic_seed``, ``loss_diagnostic_batches``,
 ``loss_eval_every_epochs``. Saved state/protocol formats are identical, so V4 can
 resume a V3 ``last.pt`` (same settings and fingerprint).
@@ -34,12 +36,13 @@ def seed_training(seed):
 
 class BalancedNMBatches:
     def __init__(self, src, records, poses, identities, clips_per_id, augmented_views,
-                 seed, flip_time=0.5, flip_lr=0.5, sequence_length=60):
+                 seed, flip_time=0.5, flip_lr=0.5, sequence_length=60, spatial_augmentation=None):
         if identities < 2 or clips_per_id < 1 or augmented_views < 1:
             raise ValueError("Need at least two identities and positive clips/views per batch")
         if clips_per_id * augmented_views < 2:
             raise ValueError("Each identity needs at least two examples in every SupCon batch")
         self.src = src
+        self.spatial_augmentation = spatial_augmentation
         self.sequence_length = sequence_length
         self.records, self.poses = records, poses
         self.identities, self.clips_per_id = identities, clips_per_id
@@ -69,7 +72,10 @@ class BalancedNMBatches:
         x = x[start:start + T]
         if torch.rand(()) < self.flip_lr:
             x = x[:, self.graph.flip_idx]
-        result = self.multi(SimpleNamespace(x=x)).x
+        data = SimpleNamespace(x=x)
+        if self.spatial_augmentation is not None:
+            data = self.spatial_augmentation(data)
+        result = self.multi(data).x
         if result.shape != (T, 18, 3, 5) or not torch.isfinite(result).all():
             raise ValueError("Invalid training features")
         return result

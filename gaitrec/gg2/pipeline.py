@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from . import utils
-from .config import GG2Config
+from .config import GG2Config, spatial_augmentation_config
 from .constants import CASIA_B_LABEL, CHECKPOINTS, PIPELINE_VERSION, RELEASE_SHA, RELEASE_URL, SOURCE_SHA, SOURCE_URL
 from .plots import export_histories, export_identity_confusion, plot_history, plot_probe_views, scope_comparison
 from .utils import atomic_json, atomic_torch_save, sha256_file
@@ -55,6 +55,9 @@ def build_base_config(cfg: GG2Config, train_subjects, eval_subjects, train_audit
         "gallery": ["nm-01", "nm-02", "nm-03", "nm-04"], "probe": ["nm-05", "nm-06"],
         "identical_view_excluded": True,
     }
+    augmentation = spatial_augmentation_config(cfg)
+    if augmentation is not None:
+        base_config["spatial_augmentation"] = augmentation
     if cfg.trainable_scope == "last_blocks":
         base_config["last_backbone_blocks"] = cfg.last_backbone_blocks
     if cfg.adabn_scope:   # only added when used, so earlier runs keep their fingerprints
@@ -112,6 +115,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
 
     if cfg.stage != "plots":
         from .adabn import adabn
+        from .augmentations import make_spatial_augmentation
         from .assets import get_official_assets, load_source
         from .data import audit_nm, discover_nm, load_skeleton, stage_nm, subject_splits
         from .evaluate import extract_casia_b_embeddings, extract_embeddings, rank1_nm, write_rank1_outputs
@@ -306,7 +310,8 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
                 seed_training(cfg.seed)  # Align augmentation/sampling RNG across checkpoint comparisons.
                 sampler = BalancedNMBatches(src, train_records, training_poses, cfg.identities_per_batch,
                                             cfg.clips_per_id, cfg.augmented_views, cfg.seed,
-                                            cfg.temporal_flip_p, cfg.left_right_flip_p, T)
+                                            cfg.temporal_flip_p, cfg.left_right_flip_p, T,
+                                            spatial_augmentation=make_spatial_augmentation(src, cfg))
                 trainable = configure_trainable(model, cfg.trainable_scope, config.get("last_backbone_blocks"))
                 manifest = trainable_manifest(model, cfg.trainable_scope, config.get("last_backbone_blocks"))
                 atomic_json(variant_dir / "trainable_parameters.json", manifest)
