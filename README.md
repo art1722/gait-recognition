@@ -33,3 +33,25 @@ Colab fallback: open `notebooks/gg2_colab.ipynb` (mounts Drive, clones this repo
 - GaitGraph2 source and weights are downloaded into `external/` (git-ignored); the v0.1 archive ships no LICENSE file, so they are not committed.
 - Run folders, cache keys and training fingerprints match V3, so V3 Drive run folders can be copied and resumed.
 
+
+## V4 augmentation sweep (dev, 200 epochs)
+
+All runs copy `configs/gg2_dev200_aug_spatial10.yaml` (A2) and change only the listed fields.
+
+| Config | Joint ± px | Point ± px | Conf ± | Move [x, y] | Seed |
+|---|---:|---:|---:|---|---:|
+| `gg2_dev200_aug_joint10` | 1.0 | 0.05 | 0.05 | [3, 1] | 0 |
+| `gg2_dev200_aug_point10` | 0.1 | 0.5 | 0.05 | [3, 1] | 0 |
+| `gg2_dev200_aug_spatial30` | 3.0 | 1.5 | 0.05 | [3, 1] | 0 |
+| `gg2_dev200_aug_spatial100` | 10.0 | 5.0 | 0.05 | [3, 1] | 0 |
+| `gg2_dev200_aug_spatial10_nomove` | 1.0 | 0.5 | 0.05 | [0, 0] | 0 |
+| `gg2_dev200_aug_spatial10_seed1` | 1.0 | 0.5 | 0.05 | [3, 1] | 1 |
+| `gg2_dev200_baseline_seed1` | 0 | 0 | 0 | [0, 0] | 1 |
+
+Submit from the LANTA frontend (checks → smoke → seven dev jobs):
+
+```bash
+bash slurm/submit_gg2_aug_sweep.sh
+```
+
+Selection rule, fixed before the runs: recipes are compared by dev NM Rank-1 at epoch 200. A full-200 final run is made only for a recipe that exceeds A2 by at least 2 percentage points on dev.
