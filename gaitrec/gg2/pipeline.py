@@ -20,8 +20,9 @@ import numpy as np
 import pandas as pd
 
 from . import utils
-from .config import GG2Config, spatial_augmentation_config
-from .constants import CASIA_B_LABEL, CHECKPOINTS, PIPELINE_VERSION, RELEASE_SHA, RELEASE_URL, SOURCE_SHA, SOURCE_URL
+from .config import GG2Config, spatial_augmentation_config, train_sequences
+from .constants import (CASIA_B_LABEL, CHECKPOINTS, NM_SEQUENCES, PIPELINE_VERSION, RELEASE_SHA, RELEASE_URL,
+                        SOURCE_SHA, SOURCE_URL)
 from .plots import export_histories, export_identity_confusion, plot_history, plot_probe_views, scope_comparison
 from .utils import atomic_json, atomic_torch_save, sha256_file
 
@@ -62,6 +63,10 @@ def build_base_config(cfg: GG2Config, train_subjects, eval_subjects, train_audit
         base_config["last_backbone_blocks"] = cfg.last_backbone_blocks
     if cfg.adabn_scope:   # only added when used, so earlier runs keep their fingerprints
         base_config["adabn_scope"] = cfg.adabn_scope
+    if cfg.train_conditions != ["nm"]:
+        base_config["train_conditions"] = list(cfg.train_conditions)
+    if cfg.known_missing_train_clips:
+        base_config["train_missing_clips"] = sorted(cfg.known_missing_train_clips)
     if cfg.mode == "final" and cfg.final_selected_epoch is not None:
         base_config["final_selected_epoch"] = cfg.final_selected_epoch
     if eval_coverage["missing_clips"]:
@@ -117,7 +122,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
         from .adabn import adabn
         from .augmentations import make_spatial_augmentation
         from .assets import get_official_assets, load_source
-        from .data import audit_nm, discover_nm, load_skeleton, stage_nm, subject_splits
+        from .data import audit_nm, discover_nm, discover_train, load_skeleton, stage_nm, subject_splits
         from .evaluate import extract_casia_b_embeddings, extract_embeddings, rank1_nm, write_rank1_outputs
         from .features import input_pipeline_rows, prepare_clip, run_input_checks, training_pose
         from .models import load_official_casia_b_checkpoint, load_pretrained, load_selected, make_random_backbone
@@ -131,10 +136,15 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
         print(f"Training: {train_subjects[0]}–{train_subjects[-1]} ({len(train_subjects)} identities)")
         print(f"{'Development' if cfg.mode == 'dev' else 'Final test'}: "
               f"{eval_subjects[0]}–{eval_subjects[-1]} ({len(eval_subjects)} identities)")
+        train_seqs = train_sequences(cfg)
+        print("Training conditions:", ", ".join(c.upper() for c in cfg.train_conditions),
+              "| evaluation: NM gallery 01–04, NM probes 05–06")
         local_data_root, data_source_info = stage_nm(
             cfg.project_dir, cfg.workspace, all_subjects, cfg.data_source,
-            cfg.dataset_zip_name, cfg.dataset_folder_name, cfg.data_root)
-        train_records = discover_nm(local_data_root, train_subjects)
+            cfg.dataset_zip_name, cfg.dataset_folder_name, cfg.data_root,
+            sequences=NM_SEQUENCES + [q for q in train_seqs if q not in NM_SEQUENCES])
+        train_records = discover_train(local_data_root, train_subjects, train_seqs,
+                                       allowed_missing=cfg.known_missing_train_clips)
         eval_records, eval_coverage = discover_nm(local_data_root, eval_subjects,
                                                   allowed_missing=cfg.known_missing_eval_clips,
                                                   return_coverage=True)
@@ -233,7 +243,8 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
 
         # ---- cell 15: deterministic input checks ----
         run_input_checks(src, T)
-        pipeline_table = pd.DataFrame(input_pipeline_rows(T, cfg.mode, train_subjects, eval_subjects))
+        pipeline_table = pd.DataFrame(input_pipeline_rows(T, cfg.mode, train_subjects, eval_subjects,
+                                                          cfg.train_conditions))
         display_fn(pipeline_table)
         pipeline_table.to_csv(rr / "input_pipeline.csv", index=False)
         atomic_json(rr / "input_checks.json", {
@@ -381,6 +392,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
                 rank_results[label] = result
                 trained_mean = result["mean"]
                 row = {"model": variant, "initialization": cfg.initialization, "mode": cfg.mode,
+                       "train_conditions": ",".join(cfg.train_conditions),
                        "train_identities": len(train_subjects), "eval_identities": len(eval_subjects),
                        "train_clips": len(train_records), "eval_clips": len(eval_records),
                        "expected_eval_clips": eval_coverage["expected_clips"],

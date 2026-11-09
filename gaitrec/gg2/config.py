@@ -19,6 +19,8 @@ from typing import Any, Optional
 
 import yaml
 
+from .constants import CONDITION_SEQUENCES
+
 PATH_FIELDS = {"project_dir", "workspace", "data_root", "assets_dir"}
 PATH_LIST_FIELDS = {"existing_history_paths", "confusion_prediction_paths", "comparison_run_dirs"}
 
@@ -39,6 +41,9 @@ class GG2Config:
         "094/nm-03/000/000.pkl",
         "109/nm-01/144/144.pkl",
     ])
+
+    train_conditions: list = field(default_factory=lambda: ["nm"])
+    known_missing_train_clips: list = field(default_factory=list)
 
     # --- what to run ---
     stage: str = "train"                 # audit | frozen | train | plots
@@ -188,6 +193,13 @@ class GG2Config:
             raise ValueError("adabn_scope must be 'all', 'input' or None")
         if self.data_source not in {"auto", "zip", "folder", "direct"}:
             raise ValueError("data_source must be auto, zip, folder, or direct")
+        conditions = self.train_conditions
+        if (not isinstance(conditions, list) or not conditions
+                or conditions != [c for c in ["nm", "bg", "cl"] if c in conditions]):
+            raise ValueError("train_conditions must be a non-empty subset of [nm, bg, cl], in that order")
+        if (not isinstance(self.known_missing_train_clips, list)
+                or any(not isinstance(c, str) for c in self.known_missing_train_clips)):
+            raise ValueError("known_missing_train_clips must be a list of relative clip paths")
         for name in ["epochs", "identities_per_batch", "clips_per_id", "augmented_views",
                      "loss_eval_every_epochs", "loss_diagnostic_batches", "eval_every_epochs",
                      "eval_batch_size", "torch_threads"]:
@@ -222,6 +234,10 @@ class GG2Config:
                        or not math.isfinite(v) or v < 0 for v in self.random_move)):
             raise ValueError("random_move must contain two finite nonnegative half-widths [x, y]")
         return self
+
+
+def train_sequences(cfg):
+    return [s for c in cfg.train_conditions for s in CONDITION_SEQUENCES[c]]
 
 
 def spatial_augmentation_config(cfg):

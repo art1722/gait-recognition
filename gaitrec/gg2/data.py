@@ -28,25 +28,27 @@ def subject_splits(mode):
     raise ValueError("mode must be dev or final")
 
 
-def clip_key(name):
+def clip_key(name, sequences=NM_SEQUENCES):
     parts = Path(name).parts
     if len(parts) < 4:
         return None
     subject, sequence, view, filename = parts[-4:]
-    if (len(subject) == 3 and subject.isdigit() and sequence in NM_SEQUENCES
+    if (len(subject) == 3 and subject.isdigit() and sequence in sequences
             and view in NM_VIEWS and filename == f"{view}.pkl"):
         return subject, sequence, view
     return None
 
 
 def stage_nm(project_dir, workspace, subjects, source_mode="auto",
-             zip_name="CASIA-B_HRNet.zip", folder_name="CASIA-B_HRNet", data_root=None):
+             zip_name="CASIA-B_HRNet.zip", folder_name="CASIA-B_HRNet", data_root=None,
+             sequences=NM_SEQUENCES):
     project_dir, workspace = Path(project_dir), Path(workspace)
+    sequences = list(sequences)
     if source_mode == "direct":
         root = Path(data_root) if data_root else project_dir / folder_name
         if not root.is_dir():
             raise FileNotFoundError(f"Dataset folder not found: {root}")
-        print(f"Reading NM clips in place (no copy): {root}")
+        print(f"Reading clips in place (no copy): {root}")
         return root, {"mode": "direct", "path": str(root), "selected_clips": None,
                       "archive_size_bytes": None}
     zip_source = project_dir / zip_name
@@ -62,7 +64,8 @@ def stage_nm(project_dir, workspace, subjects, source_mode="auto",
             "Use your CASIA-B HRNet dataset; no OUMVLP dataset is needed."
         )
     # Different selections get separate local staging folders; originals are preserved.
-    selection = hashlib.sha256(json.dumps(sorted(subjects)).encode()).hexdigest()[:12]
+    selected_key = sorted(subjects) if sequences == NM_SEQUENCES else [sorted(subjects), sequences]
+    selection = hashlib.sha256(json.dumps(selected_key).encode()).hexdigest()[:12]
     local_root = workspace / f"casia_nm_{selection}"
     local_root.mkdir(parents=True, exist_ok=True)
     selected = set(subjects)
@@ -83,7 +86,7 @@ def stage_nm(project_dir, workspace, subjects, source_mode="auto",
         with zipfile.ZipFile(local_archive) as archive:
             seen = set()
             for item in archive.infolist():
-                key = clip_key(item.filename)
+                key = clip_key(item.filename, sequences)
                 if key is None or key[0] not in selected:
                     continue
                 if key in seen:
@@ -96,11 +99,11 @@ def stage_nm(project_dir, workspace, subjects, source_mode="auto",
                 copied += 1
         # Files staged by a previous source version cannot hide newly missing clips.
         for path in local_root.rglob("*.pkl"):
-            if clip_key(path) not in seen:
+            if clip_key(path, sequences) not in seen:
                 path.unlink()
     else:
         for subject in subjects:
-            for sequence in NM_SEQUENCES:
+            for sequence in sequences:
                 for view in NM_VIEWS:
                     rel = Path(subject) / sequence / view / f"{view}.pkl"
                     src, dest = source / rel, local_root / rel
@@ -111,7 +114,8 @@ def stage_nm(project_dir, workspace, subjects, source_mode="auto",
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(src, dest)
                     copied += 1
-    print(f"Selected {copied} NM clips; expected {len(subjects)*66}. Source: {source_mode}")
+    print(f"Selected {copied} clips ({', '.join(sequences)}); "
+          f"expected {len(subjects)*len(sequences)*len(NM_VIEWS)}. Source: {source_mode}")
     return local_root, {"mode": source_mode, "path": str(source), "selected_clips": copied,
                         "archive_size_bytes": source.stat().st_size if source_mode == "zip" else None}
 
@@ -195,6 +199,41 @@ def discover_nm(root, subjects, allowed_missing=(), return_coverage=False):
         for relative in missing:
             print("  Missing:", relative)
     return (records, coverage) if return_coverage else records
+
+
+def discover_train(root, subjects, sequences=NM_SEQUENCES, allowed_missing=()):
+    """Training clips for the requested sequences. Missing clips must be declared."""
+    sequences = list(sequences)
+    allowed = set(allowed_missing)
+    for relative in allowed:
+        key = clip_key(relative, sequences)
+        if key is None or relative != f"{key[0]}/{key[1]}/{key[2]}/{key[2]}.pkl" or key[0] not in subjects:
+            raise ValueError(f"Invalid declared missing training clip: {relative}")
+    records, missing = [], []
+    for subject in sorted(subjects):
+        for sequence in sequences:
+            for view in NM_VIEWS:
+                relative = f"{subject}/{sequence}/{view}/{view}.pkl"
+                path = Path(root) / relative
+                if not path.is_file():
+                    missing.append(relative)
+                else:
+                    records.append({"subject": subject, "sequence": sequence, "view": view,
+                                    "relative": relative, "path": str(path)})
+    unexpected = [relative for relative in missing if relative not in allowed]
+    if unexpected:
+        raise FileNotFoundError(
+            f"Missing {len(unexpected)} undeclared training clips out of "
+            f"{len(subjects)*len(sequences)*len(NM_VIEWS)} expected. First missing: {unexpected[:8]}. "
+            "Declare confirmed omissions in known_missing_train_clips.")
+    stale = sorted(allowed - set(missing))
+    if stale:
+        raise ValueError(f"Declared missing training clips exist on disk: {stale[:8]}")
+    if {r["subject"] for r in records} != set(subjects):
+        raise ValueError("Available training records do not represent every training identity")
+    if missing:
+        print(f"Declared training omissions: {len(missing)}. Using {len(records)} training clips.")
+    return records
 
 
 def audit_nm(records):

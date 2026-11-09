@@ -2,6 +2,9 @@
 
 NM_SEQUENCES = [f"nm-{i:02d}" for i in range(1, 7)]
 NM_VIEWS = [f"{i:03d}" for i in range(0, 181, 18)]
+BG_SEQUENCES = ["bg-01", "bg-02"]
+CL_SEQUENCES = ["cl-01", "cl-02"]
+CONDITION_SEQUENCES = {"nm": NM_SEQUENCES, "bg": BG_SEQUENCES, "cl": CL_SEQUENCES}
 GALLERY_SEQUENCES = NM_SEQUENCES[:4]
 PROBE_SEQUENCES = NM_SEQUENCES[4:]
 

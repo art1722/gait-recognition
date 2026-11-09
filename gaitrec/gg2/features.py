@@ -136,10 +136,12 @@ def run_input_checks(src, sequence_length):
     return True
 
 
-def input_pipeline_rows(sequence_length, mode, train_subjects, eval_subjects):
+def input_pipeline_rows(sequence_length, mode, train_subjects, eval_subjects, train_conditions=("nm",)):
     """Human-readable pipeline table (V3 cell 15)."""
+    target = ("CASIA-B HRNet, NM only" if list(train_conditions) == ["nm"] else
+              f"CASIA-B HRNet, training {'/'.join(c.upper() for c in train_conditions)}, evaluation NM only")
     return [
-        {"component": "Target data", "implementation": "CASIA-B HRNet, NM only; raw (T,17,3): x/y/confidence"},
+        {"component": "Target data", "implementation": f"{target}; raw (T,17,3): x/y/confidence"},
         {"component": "OUMVLP joint mapping", "implementation": "COCO17 reorder + shoulder-midpoint neck; neck confidence=min shoulders; zero neck if either shoulder missing"},
         {"component": "Confidence / coordinates", "implementation": "Preserve supplied values; release NormalizeEmpty repairs missing joints; no clipping/rescaling"},
         {"component": "Temporal preparation", "implementation": f"Mirror pad to {sequence_length}; random contiguous crop for training, centered crop for evaluation"},
