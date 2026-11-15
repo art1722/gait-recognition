@@ -1,0 +1,31 @@
+# GaitGraph2 V4 preset for LANTA (Slurm). Experiment settings = V3 nm_adabn60_v1.
+# Override per job with:  scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/gg2_lanta.yaml --set key=value
+# Only the "locations" and "runtime" blocks differ from configs/gaitgraph2/gg2_colab.yaml.
+
+# --- locations (LANTA) ---
+project_dir: /project/lt200384-ff_bio/art/gait_recognition/gg2          # run folders + caches (create once)
+workspace: /project/lt200384-ff_bio/art/gait_recognition/gg2/workspace  # temporary checkpoint/cache work
+data_source: direct                                                     # read the dataset in place, no copy
+data_root: /project/lt200384-ff_bio/datasets/CASIA-B_HRNet
+assets_dir: /project/lt200384-ff_bio/art/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
+allow_download: false          # compute nodes: run scripts/gaitgraph2/fetch_gg2_assets.py on the login node first
+
+# --- experiment (same as V3 nm_adabn60_v1) ---
+stage: train
+mode: dev
+run_name: nm_adabn60_v1
+model_variants: [alphapose]
+initialization: oumvlp
+trainable_scope: last_blocks
+last_backbone_blocks: 2
+adabn_scope: all
+epochs: 60
+final_selected_epoch: null
+run_official_casia_b: false
+resume: true
+
+# --- runtime (LANTA) ---
+require_gpu: true
+persistent_cache: true
+torch_threads: 4               # match #SBATCH --cpus-per-task; CPU threads do not change GPU numerics
+progress_bars: false           # keep Slurm .err files readable

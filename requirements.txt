@@ -6,4 +6,4 @@ tqdm
 pyyaml
 pytest
 pandas
-# GaitGraph2 (gaitrec.gg2) needs torch>=2.6 for its restricted checkpoint loader
+# GaitGraph2 (gaitrec.gaitgraph2) needs torch>=2.6 for its restricted checkpoint loader

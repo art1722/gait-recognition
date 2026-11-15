@@ -1,82 +1,118 @@
 # gait-recognition
 
-Skeleton-based gait recognition on CASIA-B HRNet keypoints (NECTEC IPU/AINRG).
+Skeleton-based gait recognition on **CASIA-B HRNet** keypoints (NECTEC IPU/AINRG).
+The repository compares two pose-based approaches under one evaluation protocol.
+
+| Approach | Package | Model | Training |
+|---|---|---|---|
+| **GaitGraph-1** | `gaitrec.gaitgraph1` | ResGCN-N39-R8, 17 COCO joints | From scratch on CASIA-B |
+| **GaitGraph2 transfer** | `gaitrec.gaitgraph2` | ResGCN-N51-R4, OUMVLP AlphaPose checkpoint (17 → 18 joints) | AdaBN on training clips, then partial fine-tuning of the last two blocks + head |
+
+Both approaches map a skeleton sequence of shape `(T, 17, 3)` (x, y, confidence) to an embedding.
+Identification is nearest-neighbour retrieval against a gallery.
+
+## Evaluation protocol
+
+- **Data:** CASIA-B HRNet poses, 124 subjects, 11 views (000°–180°).
+- **Gallery / probe:** NM-01–04 gallery, NM-05–06 probes; same-view pairs excluded.
+- **Metric:** cross-view Rank-1, averaged over views.
+- **Splits:**
+
+| Mode | Train IDs | Evaluation IDs |
+|---|---|---|
+| `dev` | 001–059 | 060–074 |
+| `final` | 001–074 | 075–124 |
+
+Recipes are selected on `dev`; `final` results are reported once per predeclared recipe.
+
+## Results: GaitGraph2 transfer, final NM Rank-1
+
+| Recipe | NM Rank-1 (%) |
+|---|---:|
+| Frozen OUMVLP checkpoint + AdaBN | 42.66 |
+| A0: fine-tuned, 200 epochs, baseline augmentation | 61.19 |
+| A1: A0 + official-repo spatial augmentation | 63.47 |
+| A2: A0 + spatial augmentation, joint/point noise ×10 | **70.29** |
+
+Seed 0, epoch-200 checkpoint, IDs 075–124. Augmentation recipes: `docs/experiments/`.
+
+## Repository layout
+
+```
+gaitrec/
+  gaitgraph1/        GaitGraph-1: data, transforms, model, training, evaluation, inference
+  gaitgraph2/        GaitGraph2 transfer: assets, features, AdaBN, training, evaluation, plots
+configs/
+  gaitgraph1/        GaitGraph-1 presets
+  gaitgraph2/        platform presets (gg2_lanta.yaml, gg2_colab.yaml)
+    dev/  final/     committed experiment configs (one YAML per run)
+    smoke/           short plumbing runs
+    archive/         superseded 60-epoch augmentation presets
+slurm/
+  gaitgraph2/        job runner, submit helpers; dev/ final/ smoke/ checks/ archive/ wrappers
+scripts/
+  gaitgraph1/        train.py, evaluate.py, synthetic smoke data
+  gaitgraph2/        gg2_run.py, asset fetch, dev-epoch resolver, synthetic smoke data
+tests/
+  gaitgraph1/  gaitgraph2/
+notebooks/           Colab runner for GaitGraph2
+analysis/            result analysis scripts
+docs/                experiment notes and paper notes
+legacy/              earlier single-file GaitGraph-1 scripts
+external/            official GaitGraph / GaitGraph2 sources and weights (not committed)
+```
+
+Each Slurm wrapper in `slurm/gaitgraph2/<group>/` runs the YAML with the same name in `configs/gaitgraph2/<group>/`.
+
+## Setup
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip install -e .
+```
+
+- GaitGraph2 needs **PyTorch ≥ 2.6** (restricted checkpoint loading).
+- Official sources and weights live in `external/` and are not committed.
+  - GaitGraph-1: clone the official repository to `external/GaitGraph`, or pass `--gaitgraph-repo`.
+  - GaitGraph2: `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1` downloads v0.1 and verifies SHA-256 hashes.
+
+## Running
+
+**GaitGraph-1**
+
+```bash
+python scripts/gaitgraph1/train.py --config configs/gaitgraph1/gaitgraph_300_100.yaml --split dev --output-dir <new_run_dir> --data-root <CASIA-B_HRNet>
+python scripts/gaitgraph1/evaluate.py --checkpoint <run_dir>/gaitgraph_best_val_rank1.pth --split final --output-dir <new_eval_dir> --data-root <CASIA-B_HRNet>
+```
+
+**GaitGraph2 transfer**
+
+```bash
+python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/dev/gg2_dev200_aug_spatial10.yaml --print-config
+python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/dev/gg2_dev200_aug_spatial10.yaml
+```
+
+On LANTA, submit the matching wrapper from the repository root:
+
+```bash
+sbatch slurm/gaitgraph2/dev/gg2_dev200_aug_spatial10.sh
+sbatch slurm/gaitgraph2/final/gg2_final200_aug_spatial10_full.sh
+```
+
+On Colab, open `notebooks/gg2_colab.ipynb`; it calls the same pipeline.
+
+**Tests**
+
+```bash
+python -m pytest -q tests
+```
+
+Tests that need the official GaitGraph2 assets are skipped when `external/gaitgraph2_v0.1` is absent.
 
 ## Code versions
 
-| Version | Where | What |
-|---|---|---|
-| V2 (tag `v2-gaitgraph1`) | `gaitrec/` | GaitGraph-1 (ResGCN-N39-R8) trained from scratch on CASIA-B; LANTA package |
-| V3 | Colab notebook (not in repo) | GaitGraph2 OUMVLP transfer, matched 60 frames, AdaBN |
-| **V4** | `gaitrec/gg2/` | V3 ported to this package: one codebase for LANTA (Slurm) and Colab |
-
-## V4: GaitGraph2 transfer (`gaitrec.gg2`)
-
-One-time setup on LANTA (login node, needs internet):
-
-```bash
-mkdir -p /project/lt200384-ff_bio/art/gait_recognition/gg2
-python scripts/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1   # verifies SHA-256
-```
-
-Run a stage (`configs/gg2_lanta.yaml` holds paths; experiment defaults = V3 `nm_adabn60_v1`):
-
-```bash
-sbatch -J gg2-parity slurm/gg2_job.sh --config configs/gg2_lanta.yaml --stage frozen --run-name parity_v4
-sbatch -J gg2-dev    slurm/gg2_job.sh --config configs/gg2_lanta.yaml
-sbatch -J gg2-final  slurm/gg2_job.sh --config configs/gg2_lanta.yaml --mode final --set run_official_casia_b=true
-```
-
-Colab fallback: open `notebooks/gg2_colab.ipynb` (mounts Drive, clones this repo, calls the same pipeline).
-
-- Requires PyTorch >= 2.6 (restricted checkpoint loader).
-- GaitGraph2 source and weights are downloaded into `external/` (git-ignored); the v0.1 archive ships no LICENSE file, so they are not committed.
-- Run folders, cache keys and training fingerprints match V3, so V3 Drive run folders can be copied and resumed.
-
-
-## V4 augmentation sweep (dev, 200 epochs)
-
-All runs copy `configs/gg2_dev200_aug_spatial10.yaml` (A2) and change only the listed fields.
-
-| Config | Joint ± px | Point ± px | Conf ± | Move [x, y] | Seed |
-|---|---:|---:|---:|---|---:|
-| `gg2_dev200_aug_joint10` | 1.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_point10` | 0.1 | 0.5 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial30` | 3.0 | 1.5 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial100` | 10.0 | 5.0 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial10_nomove` | 1.0 | 0.5 | 0.05 | [0, 0] | 0 |
-| `gg2_dev200_aug_spatial10_seed1` | 1.0 | 0.5 | 0.05 | [3, 1] | 1 |
-| `gg2_dev200_baseline_seed1` | 0 | 0 | 0 | [0, 0] | 1 |
-
-Submit from the LANTA frontend (checks → smoke → seven dev jobs):
-
-```bash
-bash slurm/submit_gg2_aug_sweep.sh
-```
-
-Selection rule, fixed before the runs: recipes are compared by dev NM Rank-1 at epoch 200. A full-200 final run is made only for a recipe that exceeds A2 by at least 2 percentage points on dev.
-
-## V4 joint-noise sweep, seed repeat and full-200 finals
-
-All runs copy A2 (`gg2_dev200_aug_spatial10.yaml` / `gg2_final200_aug_spatial10_full.yaml`) and change only the listed fields.
-
-| Config | Mode | Joint ± px | Point ± px | Conf ± | Move [x, y] | Seed |
-|---|---|---:|---:|---:|---|---:|
-| `gg2_dev200_aug_joint3` | dev | 0.3 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_joint5` | dev | 0.5 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_joint20` | dev | 2.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_joint30` | dev | 3.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial10_seed2` | dev | 1.0 | 0.5 | 0.05 | [3, 1] | 2 |
-| `gg2_final200_aug_joint5_full` | final | 0.5 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_final200_aug_joint10_full` | final | 1.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_final200_aug_joint20_full` | final | 2.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_final200_aug_spatial10_seed1_full` | final | 1.0 | 0.5 | 0.05 | [3, 1] | 1 |
-| `gg2_final200_aug_spatial10_seed2_full` | final | 1.0 | 0.5 | 0.05 | [3, 1] | 2 |
-
-Submit from the LANTA frontend (checks → smoke → five dev jobs and five final jobs):
-
-```bash
-bash slurm/submit_gg2_aug_joint.sh
-```
-
-Selection rule, fixed before the runs: the main recipe is chosen by dev NM Rank-1 at epoch 200 and replaces A2 only if it exceeds A2 by at least 2 percentage points on dev. Final runs are made in parallel for time reasons; every final result is reported, and test results never change which recipe is the main result.
+| Tag / branch | Contents |
+|---|---|
+| `v2-gaitgraph1` | GaitGraph-1 package (now `gaitrec/gaitgraph1/`) |
+| V3 | GaitGraph2 Colab notebook (not in this repository) |
+| V4 | GaitGraph2 package (now `gaitrec/gaitgraph2/`); run folders and training fingerprints match V3 |
