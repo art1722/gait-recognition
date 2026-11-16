@@ -70,12 +70,26 @@ Each Slurm wrapper in `slurm/gaitgraph2/<group>/` runs the YAML with the same na
 
 ## Setup
 
-```bash
+Local development uses **Python 3.13** (`.python-version`); the package supports 3.10–3.13.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+python -m pip install -r requirements-api.txt
 python -m pip install -e .
 ```
 
+On Linux/macOS: `python3.13 -m venv .venv` and `source .venv/bin/activate`.
+
+| File | Contents |
+|---|---|
+| `requirements.txt` | Training, evaluation and tests |
+| `requirements-api.txt` | API and Streamlit demo |
+| `requirements-evaluation.txt` | Official-repository evaluation scripts |
+
 - GaitGraph2 needs **PyTorch ≥ 2.6** (restricted checkpoint loading).
+- Python 3.14 is not supported yet: FastAPI/pydantic fail to import on some 3.14 builds.
 - Official sources and weights live in `external/` and are not committed.
   - GaitGraph-1: clone the official repository to `external/GaitGraph`, or pass `--gaitgraph-repo`.
   - GaitGraph2: `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1` downloads v0.1 and verifies SHA-256 hashes.

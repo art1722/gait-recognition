@@ -1,9 +1,10 @@
-torch
-numpy
-scikit-learn
-matplotlib
-tqdm
-pyyaml
-pytest
-pandas
-# GaitGraph2 (gaitrec.gaitgraph2) needs torch>=2.6 for its restricted checkpoint loader
+# Python 3.13 (see .python-version). LANTA keeps its own environments (Python 3.10/3.11).
+# gaitrec.gaitgraph2 needs torch>=2.6 for its restricted checkpoint loader.
+torch>=2.6
+numpy>=2.1
+pandas>=2.2.3
+scikit-learn>=1.6
+matplotlib>=3.9.2
+tqdm>=4.66
+pyyaml>=6.0.2
+pytest>=8.3
