@@ -42,7 +42,11 @@ Seed 0, epoch-200 checkpoint, IDs 075–124. Augmentation recipes: `docs/experim
 gaitrec/
   gaitgraph1/        GaitGraph-1: data, transforms, model, training, evaluation, inference
   gaitgraph2/        GaitGraph2 transfer: assets, features, AdaBN, training, evaluation, plots
+  api/               FastAPI service serving both approaches
+apps/
+  api_demo/          Streamlit client for the API
 configs/
+  api/               API settings (data root, checkpoints)
   gaitgraph1/        GaitGraph-1 presets
   gaitgraph2/        platform presets (gg2_lanta.yaml, gg2_colab.yaml)
     dev/  final/     committed experiment configs (one YAML per run)
@@ -100,6 +104,14 @@ sbatch slurm/gaitgraph2/final/gg2_final200_aug_spatial10_full.sh
 ```
 
 On Colab, open `notebooks/gg2_colab.ipynb`; it calls the same pipeline.
+
+**API and demo** (details: `docs/api.md`)
+
+```bash
+python -m pip install -r requirements-api.txt
+python -m gaitrec.api --config configs/api/local.yaml
+python -m streamlit run apps/api_demo/app.py
+```
 
 **Tests**
 

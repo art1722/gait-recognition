@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+streamlit>=1.57
+plotly
+requests
+httpx
