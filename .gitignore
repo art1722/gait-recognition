@@ -13,3 +13,4 @@ __pycache__/
 note.txt
 *.patch
 demos/
+checkpoints/
