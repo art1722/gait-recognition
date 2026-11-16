@@ -63,7 +63,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/models/gaitgraph2/identifications \
 
 ## Running locally
 
-1. Install the API extras: `python -m pip install -r requirements-api.txt`.
+1. In the Python 3.13 virtual environment (README, Setup), install the API extras: `python -m pip install -r requirements-api.txt`. Activate the environment in every terminal before starting the API or the client.
 2. Copy the trained checkpoints from LANTA into `checkpoints/` (git-ignored):
    - GaitGraph2: the file named in `<run_dir>/alphapose/results/selected_checkpoint.json` → `checkpoints/gaitgraph2/model.pt`
    - GaitGraph-1: the selected final checkpoint (`gaitgraph_*.pth`) → `checkpoints/gaitgraph1/model.pth`

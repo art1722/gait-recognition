@@ -1,6 +1,8 @@
-fastapi
-uvicorn
+# API and Streamlit demo; install after requirements.txt.
+fastapi>=0.133
+pydantic>=2.10
+uvicorn>=0.30
 streamlit>=1.57
-plotly
-requests
-httpx
+plotly>=5.24
+requests>=2.32
+httpx>=0.27
