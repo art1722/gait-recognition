@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!requirements.txt
+!requirements-api.txt
+!gaitrec/
+!apps/
+!configs/
+**/__pycache__
+**/*.pyc
+**/*.egg-info

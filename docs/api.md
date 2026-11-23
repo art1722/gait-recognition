@@ -74,6 +74,40 @@ curl -X POST http://127.0.0.1:8000/api/v1/models/gaitgraph2/identifications \
 
 The first start embeds the split once per model (CPU: a few minutes); later starts reuse the cache.
 
+## Running in Docker
+
+One image (`Dockerfile`, Python 3.13, CPU-only PyTorch) runs both the API and the Streamlit client; `docker-compose.yml` starts them together.
+
+| Container | Host port | Command |
+|---|---|---|
+| `api` | `127.0.0.1:8000` | `python -m gaitrec.api --config configs/api/docker.yaml --host 0.0.0.0` |
+| `demo` | `127.0.0.1:8501` | Streamlit, calling the API at `http://api:8000` |
+
+The image holds code and dependencies only. Data, checkpoints and official sources are mounted from the host:
+
+| Host folder | Container path | Mode |
+|---|---|---|
+| `GAIT_DATA_DIR` (default `../data/CASIA-B_HRNet`, the same folder as `configs/api/local.yaml`) | `/data/CASIA-B_HRNet` | read-only |
+| `checkpoints/` | `/app/checkpoints` | read-only |
+| `external/` | `/app/external` | read-write: GaitGraph2 extracts `source_v0.1.zip` here on first use |
+| `results/api_cache/` | `/app/results/api_cache` | read-write: split embeddings |
+
+`configs/api/docker.yaml` is `configs/api/local.yaml` with the container data path and `device: cpu`.
+
+Steps (Docker Desktop on Windows, or Docker Engine with the Compose plugin):
+
+1. Prepare `checkpoints/` and `external/` as in Running locally, steps 2–3.
+2. If the dataset is elsewhere, create `.env` next to `docker-compose.yml` with `GAIT_DATA_DIR=<path to CASIA-B_HRNet>`.
+3. From the repository root: `docker compose up --build`
+4. Open the demo at `http://127.0.0.1:8501` and Swagger UI at `http://127.0.0.1:8000/docs`.
+5. Stop with `Ctrl+C`, or `docker compose down`.
+
+- The ports are published on `127.0.0.1` only, because the API has no authentication.
+- `GAIT_API_PORT` and `GAIT_DEMO_PORT` in `.env` change the host ports.
+- The split cache is shared with local runs: a CPU cache written by `configs/api/local.yaml` is reused by the container, and vice versa.
+- In the demo sidebar, the Swagger UI link points to `http://api:8000`, which only resolves inside Docker; use `http://127.0.0.1:8000/docs` from the host.
+- Other datasets: mount them in `docker-compose.yml` and point a settings file at the container path. The current API indexes the CASIA-B NM layout only.
+
 ## Limits
 
 - CASIA-B NM evaluation only; BG/CL probes are not served.
