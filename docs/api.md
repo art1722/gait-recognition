@@ -103,6 +103,7 @@ Steps (Docker Desktop on Windows, or Docker Engine with the Compose plugin):
 5. Stop with `Ctrl+C`, or `docker compose down`.
 
 - The ports are published on `127.0.0.1` only, because the API has no authentication.
+- Before the API answers, it indexes and hashes every split clip. Through a Windows bind mount this can take several minutes, so the health check allows a 15-minute start period and the demo starts once the API answers.
 - `GAIT_API_PORT` and `GAIT_DEMO_PORT` in `.env` change the host ports.
 - The split cache is shared with local runs: a CPU cache written by `configs/api/local.yaml` is reused by the container, and vice versa.
 - In the demo sidebar, the Swagger UI link points to `http://api:8000`, which only resolves inside Docker; use `http://127.0.0.1:8000/docs` from the host.
