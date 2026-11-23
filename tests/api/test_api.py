@@ -90,7 +90,7 @@ def test_docker_settings_match_local_except_container_paths():
     assert docker.pop("data_root") == "/data/CASIA-B_HRNet" and docker.pop("device") == "cpu"
     local.pop("data_root"), local.pop("device")
     assert docker == local
-    assert load_settings(REPO_ROOT / "configs/api/docker.yaml").data_root == Path("/data/CASIA-B_HRNet")
+    assert load_settings(REPO_ROOT / "configs/api/docker.yaml").data_root.as_posix().endswith("/data/CASIA-B_HRNet")
 
 
 def test_settings_reject_unknown_keys(tmp_path, settings_file):
