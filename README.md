@@ -127,6 +127,12 @@ python -m gaitrec.api --config configs/api/local.yaml
 python -m streamlit run apps/api_demo/app.py
 ```
 
+In Docker (API on port 8000, demo on port 8501; details: `docs/api.md`, Running in Docker):
+
+```bash
+docker compose up --build
+```
+
 **Tests**
 
 ```bash

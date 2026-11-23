@@ -84,6 +84,15 @@ def test_committed_settings_load():
     assert settings.data_root == (REPO_ROOT / "../data/CASIA-B_HRNet").resolve()
 
 
+def test_docker_settings_match_local_except_container_paths():
+    local = yaml.safe_load((REPO_ROOT / "configs/api/local.yaml").read_text())
+    docker = yaml.safe_load((REPO_ROOT / "configs/api/docker.yaml").read_text())
+    assert docker.pop("data_root") == "/data/CASIA-B_HRNet" and docker.pop("device") == "cpu"
+    local.pop("data_root"), local.pop("device")
+    assert docker == local
+    assert load_settings(REPO_ROOT / "configs/api/docker.yaml").data_root == Path("/data/CASIA-B_HRNet")
+
+
 def test_settings_reject_unknown_keys(tmp_path, settings_file):
     values = yaml.safe_load(settings_file.read_text())
     values["models"]["gaitgraph2"]["sequence_lenght"] = 60
