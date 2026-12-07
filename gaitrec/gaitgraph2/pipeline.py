@@ -1,11 +1,11 @@
-"""End-to-end stage runner: the V3 notebook cells 3–30 in order, as one function.
+"""End-to-end stage runner, as one function.
 
     from gaitrec.gaitgraph2.config import load_config
     from gaitrec.gaitgraph2.pipeline import run
     results = run(load_config("configs/gaitgraph2/gg2_lanta.yaml"))
 
 Colab passes ``show_figures=True, display_fn=IPython.display.display``; Slurm uses
-the defaults (save files only, print tables). Numbers and file layout match V3.
+the defaults (save files only, print tables).
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def _print_table(df):
 def build_base_config(
     cfg: GG2Config, train_subjects, eval_subjects, train_audit, eval_audit, actual_steps, eval_coverage
 ):
-    """Training fingerprint source (V3 cell 13). Do not reorder or rename keys: any change
+    """Training fingerprint source. Do not reorder or rename keys: any change
     breaks resume of existing runs and reuse of their checkpoints."""
     base_config = {
         "pipeline_version": PIPELINE_VERSION,
@@ -140,7 +140,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
     if device.startswith("cuda"):
         print("GPU:", torch.cuda.get_device_name(0))
 
-    # ---- cell 4: persistent folders ----
+    # ---- persistent folders ----
     if not cfg.project_dir.is_dir():
         raise FileNotFoundError(f"Project folder not found: {cfg.project_dir}")
     cfg.workspace.mkdir(parents=True, exist_ok=True)
@@ -171,7 +171,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
             training_fingerprint,
         )
 
-        # ---- cell 13: splits, data, audit, assets, prepared caches ----
+        # ---- splits, data, audit, assets, prepared caches ----
         train_subjects, eval_subjects = subject_splits(cfg.mode)
         assert not set(train_subjects) & set(eval_subjects)
         all_subjects = sorted(train_subjects + eval_subjects)
@@ -364,7 +364,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
             },
         )
 
-        # ---- cell 15: deterministic input checks ----
+        # ---- deterministic input checks ----
         run_input_checks(src, T)
         pipeline_table = pd.DataFrame(
             input_pipeline_rows(T, cfg.mode, train_subjects, eval_subjects, cfg.train_conditions)
@@ -390,11 +390,11 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
         )
         print("Input checks passed. Confidence slot packing is documented, not changed.")
 
-    # ---- cell 17: existing loss graphs ----
+    # ---- existing loss graphs ----
     export_histories(cfg.existing_history_paths, cfg.plot_root / "existing_runs", show)
 
     if cfg.stage != "plots":
-        # ---- cell 19: frozen baseline ----
+        # ---- frozen baseline ----
         if cfg.do_frozen:
             for variant in cfg.model_variants:
                 baseline_dir = cfg.run_root / variant / "frozen_baseline"
@@ -442,7 +442,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
         else:
             print("Frozen inference skipped for this stage.")
 
-        # ---- cell 21: training ----
+        # ---- training ----
         if cfg.do_train:
             for variant in cfg.model_variants:
                 variant_dir = cfg.run_root / variant
@@ -581,7 +581,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
                     state["history"], variant_dir, f"{variant}: {cfg.mode}, {cfg.trainable_scope}, {T} frames", show
                 )
 
-        # ---- cell 25: selected-checkpoint evaluation ----
+        # ---- selected-checkpoint evaluation ----
         if cfg.do_train:
             for variant, run_info in training_runs.items():
                 stopped = run_info["state"].get("final_stop_reached", False)
@@ -719,7 +719,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
             else:
                 print("No completed training run yet. Resume training before reporting a trained-model score.")
 
-        # ---- cell 27: optional official CASIA-B reference (final only) ----
+        # ---- optional official CASIA-B reference (final only) ----
         if cfg.run_official_casia_b and (
             cfg.stage == "frozen" or (cfg.do_train and len(summary_rows) == len(cfg.model_variants))
         ):
@@ -782,7 +782,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-    # ---- cell 29: curves, per-view, heatmaps, optional scope comparison, identity confusion ----
+    # ---- curves, per-view, heatmaps, optional scope comparison, identity confusion ----
     for variant in cfg.model_variants:
         history_path = cfg.run_root / variant / "training_history.csv"
         title = f"{variant}: {cfg.mode}, {cfg.trainable_scope}, {T} frames"
@@ -805,7 +805,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
                 "No saved Rank-1 predictions yet. Confusion export is available after frozen/selected-model evaluation."
             )
 
-    # ---- cell 30: status file and optional result zip ----
+    # ---- status file and optional result zip ----
     status = None
     if cfg.stage != "plots":
         trained_complete = (
@@ -848,7 +848,7 @@ def run(cfg: GG2Config, show_figures: bool = False, display_fn=_print_table):
 
 
 def inspect_last_checkpoint(cfg: GG2Config, variant="alphapose", display_fn=_print_table):
-    """Print resume position and recent history of ``last.pt`` (V3 cell 23). CPU only."""
+    """Print resume position and recent history of ``last.pt``. CPU only."""
     import torch
 
     checkpoint_path = cfg.run_root / variant / "last.pt"

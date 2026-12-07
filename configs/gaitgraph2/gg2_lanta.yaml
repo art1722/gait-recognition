@@ -1,4 +1,4 @@
-# GaitGraph2 V4 preset for LANTA (Slurm). Experiment settings = V3 nm_adabn60_v1.
+# GaitGraph2 preset for LANTA (Slurm). Experiment settings = nm_adabn60_v1.
 # Override per job with:  scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/gg2_lanta.yaml --set key=value
 # Only the "locations" and "runtime" blocks differ from configs/gaitgraph2/gg2_colab.yaml.
 
@@ -10,7 +10,7 @@ data_root: /project/lt200384-ff_bio/datasets/CASIA-B_HRNet
 assets_dir: /project/lt200384-ff_bio/art/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
 allow_download: false          # compute nodes: run scripts/gaitgraph2/fetch_gg2_assets.py on the login node first
 
-# --- experiment (same as V3 nm_adabn60_v1) ---
+# --- experiment (nm_adabn60_v1) ---
 stage: train
 mode: dev
 run_name: nm_adabn60_v1

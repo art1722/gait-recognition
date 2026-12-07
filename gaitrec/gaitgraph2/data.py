@@ -1,7 +1,6 @@
-"""CASIA-B NM discovery, staging, loading and audit (V3 notebook cell 7 + subject_splits).
+"""CASIA-B NM discovery, staging, loading and audit.
 
-Logic is unchanged. Added: ``data_source="direct"`` reads the dataset folder in place
-(LANTA /project storage) instead of copying it. Record ``relative`` keys and the audit
+``data_source="direct"`` reads the dataset folder in place instead of copying it. Record ``relative`` keys and the audit
 fingerprint are path-independent, so direct and staged data give identical fingerprints.
 """
 

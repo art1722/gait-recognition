@@ -1,4 +1,4 @@
-"""Hashing, atomic file writes and progress bars (copied from V3 notebook cells 7, 9, 11)."""
+"""Hashing, atomic file writes and progress bars."""
 
 from __future__ import annotations
 

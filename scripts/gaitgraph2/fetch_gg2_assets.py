@@ -1,6 +1,6 @@
 """Download and verify the official GaitGraph2 v0.1 source + weights (run once, with internet).
 
-LANTA: run on the login node, because (as far as we know) compute nodes cannot reach GitHub.
+LANTA: run on the login node, because compute nodes have no internet access.
 Every file is checked against the SHA-256 recorded in gaitrec/gaitgraph2/constants.py.
 
   python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1

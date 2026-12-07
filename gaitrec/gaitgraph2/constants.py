@@ -1,4 +1,4 @@
-"""Fixed protocol constants and official GaitGraph2 v0.1 asset hashes (from V3 notebook)."""
+"""Fixed protocol constants and official GaitGraph2 v0.1 asset hashes."""
 
 NM_SEQUENCES = [f"nm-{i:02d}" for i in range(1, 7)]
 NM_VIEWS = [f"{i:03d}" for i in range(0, 181, 18)]
@@ -8,8 +8,8 @@ CONDITION_SEQUENCES = {"nm": NM_SEQUENCES, "bg": BG_SEQUENCES, "cl": CL_SEQUENCE
 GALLERY_SEQUENCES = NM_SEQUENCES[:4]
 PROBE_SEQUENCES = NM_SEQUENCES[4:]
 
-# Changing this string changes every training/cache fingerprint. Keep it identical
-# to the V3 notebook so V4 runs can resume V3 run folders and reuse caches.
+# Changing this string changes every training/cache fingerprint, so existing
+# run folders could no longer be resumed and their caches would not be reused.
 PIPELINE_VERSION = "gg2-coco17-midpointneck-releasefeatures-matched60-v2"
 
 RELEASE_URL = "https://github.com/tteepe/GaitGraph2/releases/download/v0.1/model_weights.zip"

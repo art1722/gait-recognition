@@ -141,7 +141,7 @@ def test_translation_is_global_and_preserves_confidence(official_src):
 
 
 def legacy_v4_augment(sampler, value):
-    """Frozen regression reference: original V4 augment method, commit 029884f."""
+    """Frozen regression reference: the augment method before spatial augmentation was added."""
     T = sampler.sequence_length
     x = value.clone()
     if torch.rand(()) < sampler.flip_time:

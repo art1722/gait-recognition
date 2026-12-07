@@ -1,11 +1,7 @@
-"""Balanced NM fine-tuning with resumable plain-PyTorch checkpoints (V3 cell 11).
+"""Balanced NM fine-tuning with resumable plain-PyTorch checkpoints.
 
-Baseline behavior is preserved when spatial augmentation is disabled.
-Optional spatial transforms run only in BalancedNMBatches.augment.
-Former notebook globals are now explicit arguments:
-``src``, ``sequence_length``, ``loss_diagnostic_seed``, ``loss_diagnostic_batches``,
-``loss_eval_every_epochs``. Saved state/protocol formats are identical, so V4 can
-resume a V3 ``last.pt`` (same settings and fingerprint).
+Optional spatial transforms run only in BalancedNMBatches.augment; with them
+disabled, training behaves exactly as the baseline.
 """
 
 from __future__ import annotations

@@ -1,12 +1,8 @@
-"""Run configuration: every V3 notebook CONFIG variable, as one dataclass.
+"""Run configuration as one dataclass.
 
-Field names are the notebook names in lower case. Two names changed meaning-neutrally:
-``drive_project_dir`` -> ``project_dir`` and ``cache_on_drive`` -> ``persistent_cache``,
-because on LANTA the project folder is on /project, not Google Drive.
-
-New, platform-only fields (no effect on numbers): ``data_source="direct"``,
-``data_root``, ``assets_dir``, ``allow_download``, ``torch_threads``, ``progress_bars``.
-Precedence: CLI ``--set`` > YAML > defaults below. Defaults = V3 dev notebook.
+Platform-only fields (no effect on numbers): ``data_source``, ``data_root``,
+``assets_dir``, ``allow_download``, ``torch_threads``, ``progress_bars``.
+Precedence: CLI ``--set`` > YAML > defaults below.
 """
 
 from __future__ import annotations
@@ -34,7 +30,7 @@ class GG2Config:
     data_root: Optional[Path] = None  # direct mode: dataset folder; default project_dir/dataset_folder_name
     dataset_zip_name: str = "CASIA-B_HRNet.zip"
     dataset_folder_name: str = "CASIA-B_HRNet"
-    assets_dir: Optional[Path] = None  # default workspace/official_assets (V3 layout)
+    assets_dir: Optional[Path] = None  # default workspace/official_assets
     allow_download: bool = True  # False on LANTA compute nodes: assets must be pre-staged
     known_missing_eval_clips: list = field(
         default_factory=lambda: [
@@ -82,7 +78,7 @@ class GG2Config:
     seed: int = 0
 
     # --- optional training-only spatial augmentation (uniform half-widths) ---
-    # All zero preserves the V3/V4 baseline, including RNG use and confidence values.
+    # All zero disables it and keeps the baseline RNG use and confidence values.
     joint_noise_xy: float = 0.0
     point_noise_xy: float = 0.0
     point_noise_confidence: float = 0.0
@@ -104,7 +100,7 @@ class GG2Config:
 
     # --- runtime ---
     require_gpu: bool = True
-    persistent_cache: bool = True  # V3 CACHE_ON_DRIVE: caches under project_dir
+    persistent_cache: bool = True  # caches under project_dir
     torch_threads: int = 2
     progress_bars: bool = True
 
@@ -116,7 +112,7 @@ class GG2Config:
         for name in PATH_LIST_FIELDS:
             setattr(self, name, [Path(p) for p in getattr(self, name)])
 
-    # ---- derived values (V3 config cell, bottom) ----
+    # ---- derived values ----
     @property
     def scope_tag(self):
         return (
@@ -166,7 +162,7 @@ class GG2Config:
                 out[k] = [str(x) if isinstance(x, Path) else x for x in v]
         return out
 
-    # ---- V3 notebook cell 3 checks (torch-dependent checks live in the pipeline) ----
+    # ---- checks (torch-dependent checks live in the pipeline) ----
     def validate(self):
         if self.stage not in {"audit", "frozen", "train", "plots"}:
             raise ValueError("stage must be audit, frozen, train, or plots")

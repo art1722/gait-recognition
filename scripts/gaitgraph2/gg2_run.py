@@ -1,4 +1,4 @@
-"""Run one GaitGraph2 stage (V4). Same pipeline as notebooks/gg2_colab.ipynb.
+"""Run one GaitGraph2 stage. Same pipeline as notebooks/gg2_colab.ipynb.
 
 Examples
 --------

@@ -1,4 +1,4 @@
-"""Figures (V3 cells 5 and 29). Every function saves files; ``show=True`` also displays
+"""Figures. Every function saves files; ``show=True`` also displays
 inline (Colab). On a headless Slurm node Matplotlib falls back to the Agg backend."""
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def plot_history(history, output_dir, title, show=False):
         axes[1].grid(alpha=0.25)
     fig.savefig(output_dir / "training_curves.png", dpi=180)
     _finish(fig, show)
-    # Standalone loss figure for the progress update, also for paused runs.
+    # Standalone loss figure, also for paused runs.
     fig, ax = plt.subplots(figsize=(7, 4), constrained_layout=True)
     draw_loss_curves(ax, history, title)
     fig.savefig(output_dir / "loss_curve.png", dpi=180)
@@ -172,7 +172,7 @@ def plot_probe_views(rank_results, plot_root, mode, sequence_length, show=False)
 
 
 def scope_comparison(cfg, variant, show=False, display_fn=print):
-    """Optional matched-scope comparison from saved run folders (V3 cell 29). No training."""
+    """Optional matched-scope comparison from saved run folders. No training."""
     run_root = cfg.run_root
     candidate_roots = [run_root] + [Path(p) for p in cfg.comparison_run_dirs]
     for tag in ["all", "projection", f"last_blocks{cfg.last_backbone_blocks}"]:

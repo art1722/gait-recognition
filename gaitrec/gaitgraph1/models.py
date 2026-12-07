@@ -22,7 +22,7 @@ def build_criterion(cfg, upstream, device):
 
 
 def read_checkpoint(path, *, device):
-    """Read the tensor/primitive dictionary format written by legacy 08_2.
+    """Read the tensor/primitive dictionary format written by the training script.
 
     Explicit weights_only=True avoids dependence on the installed torch default.
     No fallback to unrestricted pickle loading. Only use your own checkpoints.

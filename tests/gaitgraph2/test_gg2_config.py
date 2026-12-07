@@ -1,4 +1,4 @@
-"""GaitGraph2 V4 config: defaults, presets and validation. No torch needed."""
+"""GaitGraph2 config: defaults, presets and validation. No torch needed."""
 
 from pathlib import Path
 
@@ -34,7 +34,7 @@ def test_defaults_match_v3_dev_notebook():
     assert (c.mode, c.run_name, c.epochs, c.adabn_scope) == ("dev", "nm_adabn60_v1", 60, "all")
     assert (c.trainable_scope, c.last_backbone_blocks, c.learning_rate) == ("last_blocks", 2, 1e-4)
     assert (c.identities_per_batch, c.clips_per_id, c.augmented_views) == (8, 2, 2)
-    # Same run-folder name as the V3 Colab runs, so folders can be copied and resumed.
+    # Run-folder names stay fixed, so existing folders can be resumed.
     assert c.run_root.name == "nm_adabn60_v1_dev_oumvlp_T60_last_blocks2"
     assert c.do_train and c.do_frozen and c.needs_model
 

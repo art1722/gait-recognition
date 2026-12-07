@@ -44,7 +44,7 @@ def test_pretrained_loads_strictly_and_scope_counts(src_and_ckpt):
     configure_trainable(model, "last_blocks", 2)
     manifest = trainable_manifest(model, "last_blocks", 2)
     assert manifest["trainable_main_stream_indices"] == [4, 5]
-    assert manifest["trainable_parameter_count"] == 269_728  # value printed by the V3 runs
+    assert manifest["trainable_parameter_count"] == 269_728  # value printed by earlier runs
 
 
 def test_adabn_recomputes_input_statistics(src_and_ckpt, tmp_path):

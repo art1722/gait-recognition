@@ -1,4 +1,4 @@
-"""CASIA-B retrieval and controlled SupCon diagnostics extracted from version 08."""
+"""CASIA-B retrieval and controlled SupCon diagnostics."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Checkpoint loading (V3 cells 8, 11, 27). Unchanged logic; ``src`` passed explicitly."""
+"""Checkpoint loading; ``src`` is passed explicitly."""
 
 from __future__ import annotations
 

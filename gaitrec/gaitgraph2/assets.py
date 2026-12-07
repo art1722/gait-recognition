@@ -1,6 +1,5 @@
-"""Official GaitGraph2 v0.1 assets: verified download, extraction and source import (V3 cell 8).
+"""Official GaitGraph2 v0.1 assets: verified download, extraction and source import.
 
-Changes from V3 (no numerical effect):
 - ``allow_download=False`` refuses network access and asks for pre-staged assets
   (LANTA compute nodes). Run ``scripts/gaitgraph2/fetch_gg2_assets.py`` on the login node first.
 - Already-extracted source and already-verified checkpoints are not rewritten,
@@ -79,7 +78,7 @@ def _extract_member(archive, relative, dest, expected):
 
 
 def get_official_assets(assets_dir, project_dir=None, cache_on_drive=True, include_weights=True, allow_download=True):
-    """Return (GaitGraph source dir, checkpoint root). Layout matches V3 ``official_assets``."""
+    """Return (GaitGraph source dir, checkpoint root)."""
     assets = Path(assets_dir)
     cache = Path(project_dir) / "pretrained_cache" if project_dir and cache_on_drive else None
     weights = None
@@ -118,7 +117,7 @@ def get_official_assets(assets_dir, project_dir=None, cache_on_drive=True, inclu
 
 
 def casia_b_checkpoint_path(assets_dir):
-    """Extract and verify the official CASIA-B checkpoint (V3 cell 27)."""
+    """Extract and verify the official CASIA-B checkpoint."""
     assets = Path(assets_dir)
     weights_zip = assets / "model_weights.zip"
     if sha256_file(weights_zip) != RELEASE_SHA:
@@ -131,7 +130,7 @@ def casia_b_checkpoint_path(assets_dir):
 
 @dataclass(frozen=True)
 class Source:
-    """The official v0.1 modules used by this pipeline (V3 globals Graph/Aug/MultiInput/create_resgcn)."""
+    """The official v0.1 modules used by this pipeline (Graph, Aug, MultiInput, create_resgcn)."""
 
     root: Path
     Graph: Any

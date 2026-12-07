@@ -1,4 +1,4 @@
-"""The training fingerprint must stay byte-identical to the V3 notebook, or V4 cannot resume V3 runs."""
+"""The training fingerprint must stay byte-identical, or existing runs cannot be resumed."""
 
 import json
 
@@ -9,7 +9,7 @@ from gaitrec.gaitgraph2.pipeline import build_base_config
 COVERAGE = {"missing_clips": ["094/nm-01/000/000.pkl"], "policy": "p"}
 AUDIT_T, AUDIT_E = {"data_sha256": "train-sha"}, {"data_sha256": "eval-sha"}
 
-# Keys and values written out exactly as in V3 notebook cell 13 (dev, nm_adabn60_v1).
+# Reference keys and values (dev, nm_adabn60_v1).
 EXPECTED_DEV = {
     "pipeline_version": "gg2-coco17-midpointneck-releasefeatures-matched60-v2",
     "mode": "dev",
@@ -71,7 +71,7 @@ def test_dev_base_config_matches_v3():
 
 def test_optional_keys_only_when_used():
     no_adabn = _build(GG2Config(adabn_scope=None))
-    assert "adabn_scope" not in no_adabn  # old V3 runs keep their fingerprints
+    assert "adabn_scope" not in no_adabn  # existing runs keep their fingerprints
     dev_with_epoch = _build(GG2Config(final_selected_epoch=55))
     assert "final_selected_epoch" not in dev_with_epoch
     final = _build(GG2Config(mode="final", final_selected_epoch=55))
