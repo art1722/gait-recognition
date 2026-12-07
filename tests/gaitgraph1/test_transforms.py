@@ -1,5 +1,7 @@
 import unittest
+
 import numpy as np
+
 from gaitrec.gaitgraph1.transforms import (
     GaitGraph2StylePadSequence,
     SafeRandomSelectSequence,
@@ -25,9 +27,7 @@ class TransformTests(unittest.TestCase):
                 self.assertFalse(np.shares_memory(data, result))
 
     def test_reflection_values(self):
-        data = np.arange(59, dtype=np.float32)[:, None, None] * np.ones(
-            (1, 17, 3), np.float32
-        )
+        data = np.arange(59, dtype=np.float32)[:, None, None] * np.ones((1, 17, 3), np.float32)
         out = GaitGraph2StylePadSequence(60)(data)
         # Existing adapter has no prefix for T=59 and appends the penultimate frame.
         np.testing.assert_array_equal(out[:, 0, 0], np.r_[np.arange(59), 57])

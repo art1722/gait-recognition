@@ -24,8 +24,10 @@ def main(argv=None):
     p.add_argument("--offline", action="store_true", help="Verify/extract only; never download")
     args = p.parse_args(argv)
     from gaitrec.gaitgraph2.assets import casia_b_checkpoint_path, get_official_assets
-    source, checkpoint_root = get_official_assets(args.assets_dir, project_dir=None, cache_on_drive=False,
-                                                  include_weights=True, allow_download=not args.offline)
+
+    source, checkpoint_root = get_official_assets(
+        args.assets_dir, project_dir=None, cache_on_drive=False, include_weights=True, allow_download=not args.offline
+    )
     casia = casia_b_checkpoint_path(args.assets_dir)
     print("Source:", source)
     print("OUMVLP checkpoints:", checkpoint_root)

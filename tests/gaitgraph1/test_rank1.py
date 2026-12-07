@@ -1,11 +1,13 @@
 import contextlib
 import io
 import tempfile
-from pathlib import Path
 import unittest
+from pathlib import Path
+
 import numpy as np
+
 from gaitrec.gaitgraph1.evaluate import evaluate_casia_b_rank1
-from gaitrec.gaitgraph1.report import write_rank1_csv, compare_rank1_csv
+from gaitrec.gaitgraph1.report import compare_rank1_csv, write_rank1_csv
 
 
 def perfect_embeddings():
@@ -62,17 +64,13 @@ class Rank1Tests(unittest.TestCase):
                 compare_rank1_csv(a, b)
 
     def test_confusion_uses_evaluation_ids(self):
-        from gaitrec.gaitgraph1.report import write_evaluation_report
         from gaitrec.gaitgraph1.config import load_config
+        from gaitrec.gaitgraph1.report import write_evaluation_report
 
         result = evaluate_casia_b_rank1(perfect_embeddings(), True)
         with tempfile.TemporaryDirectory() as folder:
             cfg = load_config(environ={}, split="final", output_dir=folder)
             write_evaluation_report(result, cfg, epoch=110, metadata={}, plots=False)
-            header = (
-                (Path(folder) / "test_confusion_matrix_nm.csv")
-                .read_text()
-                .splitlines()[0]
-            )
+            header = (Path(folder) / "test_confusion_matrix_nm.csv").read_text().splitlines()[0]
             self.assertTrue(header.startswith("true/pred,075,076"))
             self.assertTrue(header.endswith("124"))

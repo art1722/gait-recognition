@@ -56,14 +56,21 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
         yield
         service.close()
 
-    app = FastAPI(title="Gait recognition API", version="1.0.0", lifespan=lifespan,
-                  description="GaitGraph-1 and GaitGraph2 transfer on CASIA-B HRNet skeletons (NM).")
+    app = FastAPI(
+        title="Gait recognition API",
+        version="1.0.0",
+        lifespan=lifespan,
+        description="GaitGraph-1 and GaitGraph2 transfer on CASIA-B HRNet skeletons (NM).",
+    )
     router = APIRouter(prefix=API_PREFIX)
 
     @router.get("/health", tags=["service"])
     def get_health():
-        return {"status": "ok", "split": service.settings.split,
-                "models": {s["id"]: s["status"] for s in service.models()}}
+        return {
+            "status": "ok",
+            "split": service.settings.split,
+            "models": {s["id"]: s["status"] for s in service.models()},
+        }
 
     @router.get("/models", tags=["models"])
     def list_models():
@@ -74,9 +81,11 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
         return _call(service.model, model_id)
 
     @router.get("/clips", tags=["clips"])
-    def list_clips(role: Literal["gallery", "probe"] | None = None,
-                   subject: str | None = Query(None, pattern=r"^\d{3}$"),
-                   view: str | None = Query(None, pattern=r"^\d{3}$")):
+    def list_clips(
+        role: Literal["gallery", "probe"] | None = None,
+        subject: str | None = Query(None, pattern=r"^\d{3}$"),
+        view: str | None = Query(None, pattern=r"^\d{3}$"),
+    ):
         return {"split": service.settings.split, "clips": service.clips(role, subject, view)}
 
     @router.get("/clips/{subject}/{sequence}/{view}", tags=["clips"])
@@ -84,8 +93,14 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
         identifier = f"{subject}/{sequence}/{view}"
         record = _call(service.record, identifier)
         array = service.skeleton(identifier)
-        return {"clip_id": identifier, "subject": record["subject"], "sequence": record["sequence"],
-                "view": record["view"], "shape": list(array.shape), "skeleton": array.tolist()}
+        return {
+            "clip_id": identifier,
+            "subject": record["subject"],
+            "sequence": record["sequence"],
+            "view": record["view"],
+            "shape": list(array.shape),
+            "skeleton": array.tolist(),
+        }
 
     @router.post("/models/{model_id}/embeddings", tags=["recognition"])
     def create_embedding(request: ProbeInput, model_id: str = ModelId):
@@ -94,8 +109,15 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
 
     @router.post("/models/{model_id}/identifications", tags=["recognition"])
     def create_identification(request: IdentificationRequest, model_id: str = ModelId):
-        return _call(service.identify, model_id, request.clip_id, request.skeleton, request.top_k,
-                     request.exclude_same_view, request.gallery_view)
+        return _call(
+            service.identify,
+            model_id,
+            request.clip_id,
+            request.skeleton,
+            request.top_k,
+            request.exclude_same_view,
+            request.gallery_view,
+        )
 
     @router.get("/models/{model_id}/evaluation", tags=["recognition"])
     def get_evaluation(model_id: str = ModelId):
@@ -115,8 +137,9 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
     def get_enrollment(enrollment_id: str, model_id: str = ModelId):
         return _call(service.enrollment, model_id, enrollment_id)
 
-    @router.delete("/models/{model_id}/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT,
-                   tags=["enrollments"])
+    @router.delete(
+        "/models/{model_id}/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["enrollments"]
+    )
     def delete_enrollment(enrollment_id: str, model_id: str = ModelId):
         _call(service.delete_enrollment, model_id, enrollment_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)

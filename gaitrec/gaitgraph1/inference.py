@@ -1,6 +1,7 @@
 """Shared embedding path for dataset evaluation and future single-clip API use."""
 
 from __future__ import annotations
+
 import numpy as np
 import torch
 

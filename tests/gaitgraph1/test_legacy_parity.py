@@ -4,22 +4,21 @@ Only named function/class definitions are executed; never import the training sc
 """
 
 import ast
-from pathlib import Path
 import random
-from typing import Dict, List
 import unittest
+from pathlib import Path
+from typing import Dict, List
+
 import numpy as np
 import torch
 from torch.utils.data import Sampler
+
 from gaitrec.gaitgraph1 import transforms
 from gaitrec.gaitgraph1.constants import VIEWS
 from gaitrec.gaitgraph1.data import FixedIdentityBalancedBatchSampler
 from gaitrec.gaitgraph1.evaluate import evaluate_casia_b_rank1
 
-LEGACY = (
-    Path(__file__).resolve().parents[2]
-    / "legacy/08_2_FINAL_casia_b_gaitgraph_dev_or_final.py"
-)
+LEGACY = Path(__file__).resolve().parents[2] / "legacy/08_2_FINAL_casia_b_gaitgraph_dev_or_final.py"
 
 
 @unittest.skipUnless(LEGACY.is_file(), "Legacy 08_2 not present; source parity not run")
@@ -34,11 +33,7 @@ class LegacyParityTests(unittest.TestCase):
             "FixedIdentityBalancedBatchSampler",
             "evaluate_casia_b_rank1",
         }
-        selected = [
-            n
-            for n in tree.body
-            if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names
-        ]
+        selected = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names]
         cls.old = {
             "np": np,
             "torch": torch,
@@ -71,11 +66,7 @@ class LegacyParityTests(unittest.TestCase):
                 np.testing.assert_array_equal(actual, expected)
 
     def test_sampler_equal_legacy(self):
-        samples = [
-            {"subject": f"{subject:03d}"}
-            for subject in range(1, 60)
-            for _ in range(110)
-        ]
+        samples = [{"subject": f"{subject:03d}"} for subject in range(1, 60) for _ in range(110)]
         args = (samples, 15, 4, 16, 10000)
         self.assertEqual(
             list(FixedIdentityBalancedBatchSampler(*args)),
@@ -85,9 +76,7 @@ class LegacyParityTests(unittest.TestCase):
     def test_rank1_equal_legacy(self):
         rng = np.random.default_rng(23)
         embeddings = {
-            (subject, condition, sequence, int(view)): rng.normal(size=128).astype(
-                np.float32
-            )
+            (subject, condition, sequence, int(view)): rng.normal(size=128).astype(np.float32)
             for subject in (75, 76, 77)
             for condition, seqs in [
                 (0, range(1, 7)),

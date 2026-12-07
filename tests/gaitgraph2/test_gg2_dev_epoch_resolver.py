@@ -1,4 +1,5 @@
 """Automatic final budgets must come only from completed matching dev results."""
+
 import json
 from pathlib import Path
 
@@ -18,7 +19,8 @@ def run_files(tmp_path):
     final_path = tmp_path / "final.yaml"
     for dest, name, workspace in [
         (dev_path, "dev/gg2_dev200_aug_official", "dev-work"),
-        (final_path, "final/gg2_final200_aug_official_selected", "final-work")]:
+        (final_path, "final/gg2_final200_aug_official_selected", "final-work"),
+    ]:
         values = yaml.safe_load((root / "configs/gaitgraph2" / f"{name}.yaml").read_text())
         values.update(project_dir=str(tmp_path), workspace=str(tmp_path / workspace))
         dest.write_text(yaml.safe_dump(values))
@@ -27,24 +29,41 @@ def run_files(tmp_path):
     (variant / "results").mkdir(parents=True)
     train_audit, eval_audit = {"clips": 3894, "data_sha256": "train"}, {"data_sha256": "val"}
     coverage = {"missing_clips": []}
-    train_cfg = build_base_config(cfg, [f"{i:03d}" for i in range(1, 60)],
-        [f"{i:03d}" for i in range(60, 75)], train_audit, eval_audit, 244, coverage)
+    train_cfg = build_base_config(
+        cfg,
+        [f"{i:03d}" for i in range(1, 60)],
+        [f"{i:03d}" for i in range(60, 75)],
+        train_audit,
+        eval_audit,
+        244,
+        coverage,
+    )
     train_cfg.update(variant="alphapose", pretrained_sha256=CHECKPOINTS["alphapose"][1])
-    history = [{"epoch": ep, "dev_rank1_percent": (73.0 if ep == 55 else 60.0)
-                if ep % 5 == 0 else None} for ep in range(201)]
-    status = {"complete": True, "mode": "dev", "next_epoch": 201, "next_step": 0,
-              "global_step": 48800, "test_used_for_checkpoint_selection": False,
-              "best_dev_epoch": 55, "best_dev_rank1_percent": 73.0, "history": history}
+    history = [
+        {"epoch": ep, "dev_rank1_percent": (73.0 if ep == 55 else 60.0) if ep % 5 == 0 else None} for ep in range(201)
+    ]
+    status = {
+        "complete": True,
+        "mode": "dev",
+        "next_epoch": 201,
+        "next_step": 0,
+        "global_step": 48800,
+        "test_used_for_checkpoint_selection": False,
+        "best_dev_epoch": 55,
+        "best_dev_rank1_percent": 73.0,
+        "history": history,
+    }
     files = {
         variant / "training_status.json": status,
         variant / "training_config.json": train_cfg,
         cfg.run_root / "train_input_audit_summary.json": train_audit,
         cfg.run_root / "eval_input_audit_summary.json": eval_audit,
         cfg.run_root / "eval_coverage.json": coverage,
-        cfg.run_root / "summary.json": [{"model": "alphapose", "mode": "dev",
-            "selected_epoch": 55, "selected_nm_rank1_percent": 73.0}],
-        variant / "results" / "selected_checkpoint.json": {
-            "epoch": 55, "mode": "dev", "selected_using_test": False}}
+        cfg.run_root / "summary.json": [
+            {"model": "alphapose", "mode": "dev", "selected_epoch": 55, "selected_nm_rank1_percent": 73.0}
+        ],
+        variant / "results" / "selected_checkpoint.json": {"epoch": 55, "mode": "dev", "selected_using_test": False},
+    }
     for p, value in files.items():
         p.write_text(json.dumps(value))
     return dev_path, final_path, tmp_path / "resolved.yaml", variant, cfg.run_root
@@ -69,10 +88,14 @@ def test_refuses_inconsistent_or_unfinished_dev(run_files, change):
     dev, final, output, variant, root = run_files
     status_path = variant / "training_status.json"
     status = json.loads(status_path.read_text())
-    if change == "incomplete": status["complete"] = False
-    elif change == "budget": status["global_step"] = 48799
-    elif change == "history": status["best_dev_epoch"] = 60
-    elif change == "test": status["test_used_for_checkpoint_selection"] = True
+    if change == "incomplete":
+        status["complete"] = False
+    elif change == "budget":
+        status["global_step"] = 48799
+    elif change == "history":
+        status["best_dev_epoch"] = 60
+    elif change == "test":
+        status["test_used_for_checkpoint_selection"] = True
     elif change == "epoch0":
         status["history"][0]["dev_rank1_percent"] = 90.0
         status.update(best_dev_epoch=0, best_dev_rank1_percent=90.0)
@@ -84,7 +107,8 @@ def test_refuses_inconsistent_or_unfinished_dev(run_files, change):
     elif change == "summary":
         (root / "summary.json").write_text("[]")
     status_path.write_text(json.dumps(status))
-    with pytest.raises(ValueError): resolve(dev, final, output)
+    with pytest.raises(ValueError):
+        resolve(dev, final, output)
     assert not output.exists()
 
 

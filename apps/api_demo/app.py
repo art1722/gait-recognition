@@ -12,8 +12,24 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 
-COCO_EDGES = [(0, 1), (0, 2), (1, 3), (2, 4), (5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12),
-              (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
+COCO_EDGES = [
+    (0, 1),
+    (0, 2),
+    (1, 3),
+    (2, 4),
+    (5, 6),
+    (5, 7),
+    (7, 9),
+    (6, 8),
+    (8, 10),
+    (5, 11),
+    (6, 12),
+    (11, 12),
+    (11, 13),
+    (13, 15),
+    (12, 14),
+    (14, 16),
+]
 VIEWS = [f"{v:03d}" for v in range(0, 181, 18)]
 API_PREFIX = "/api/v1"
 
@@ -55,20 +71,41 @@ def skeleton_figure(skeleton: np.ndarray, title: str, height: int = 420):
             if (frame[a, :2] != 0).any() and (frame[b, :2] != 0).any():
                 xs += [frame[a, 0], frame[b, 0], None]
                 ys += [frame[a, 1], frame[b, 1], None]
-        return [go.Scatter(x=xs, y=ys, mode="lines", line=dict(width=3)),
-                go.Scatter(x=frame[:, 0], y=frame[:, 1], mode="markers", marker=dict(size=6))]
+        return [
+            go.Scatter(x=xs, y=ys, mode="lines", line=dict(width=3)),
+            go.Scatter(x=frame[:, 0], y=frame[:, 1], mode="markers", marker=dict(size=6)),
+        ]
 
-    figure = go.Figure(data=traces(skeleton[0]),
-                       frames=[go.Frame(data=traces(f), name=str(i)) for i, f in enumerate(skeleton)])
+    figure = go.Figure(
+        data=traces(skeleton[0]), frames=[go.Frame(data=traces(f), name=str(i)) for i, f in enumerate(skeleton)]
+    )
     figure.update_layout(
-        title=title, height=height, showlegend=False, margin=dict(l=10, r=10, t=40, b=10),
+        title=title,
+        height=height,
+        showlegend=False,
+        margin=dict(l=10, r=10, t=40, b=10),
         xaxis=dict(range=[low[0] - pad, high[0] + pad], visible=False, scaleanchor="y"),
         yaxis=dict(range=[high[1] + pad, low[1] - pad], visible=False),
-        updatemenus=[dict(type="buttons", x=0, y=0, xanchor="left", yanchor="top", buttons=[
-            dict(label="Play", method="animate",
-                 args=[None, dict(frame=dict(duration=40, redraw=True), fromcurrent=True)]),
-            dict(label="Pause", method="animate",
-                 args=[[None], dict(frame=dict(duration=0), mode="immediate")])])])
+        updatemenus=[
+            dict(
+                type="buttons",
+                x=0,
+                y=0,
+                xanchor="left",
+                yanchor="top",
+                buttons=[
+                    dict(
+                        label="Play",
+                        method="animate",
+                        args=[None, dict(frame=dict(duration=40, redraw=True), fromcurrent=True)],
+                    ),
+                    dict(
+                        label="Pause", method="animate", args=[[None], dict(frame=dict(duration=0), mode="immediate")]
+                    ),
+                ],
+            )
+        ],
+    )
     return figure
 
 
@@ -96,7 +133,9 @@ with st.sidebar:
     for model in models:
         info = model["info"]
         if model["status"] == "ready":
-            st.success(f"**{model['id']}** ready · {info.get('embedding_dim')}-D · epoch {info.get('checkpoint_epoch')}")
+            st.success(
+                f"**{model['id']}** ready · {info.get('embedding_dim')}-D · epoch {info.get('checkpoint_epoch')}"
+            )
         elif model["status"] == "error":
             st.error(f"**{model['id']}**: {model['error']}")
         else:
@@ -151,8 +190,7 @@ with identify_tab:
         columns = st.columns(len(chosen))
         for column, model_id in zip(columns, chosen):
             with column:
-                request = {"top_k": top_k, **payload,
-                           "gallery_view": None if gallery_view == "All" else gallery_view}
+                request = {"top_k": top_k, **payload, "gallery_view": None if gallery_view == "All" else gallery_view}
                 if "clip_id" in payload:
                     request["exclude_same_view"] = exclude
                 try:
@@ -169,13 +207,20 @@ with identify_tab:
                 st.dataframe(table, hide_index=True)
                 top = result["matches"][0]
                 if top["clip_id"]:
-                    st.plotly_chart(skeleton_figure(clip_skeleton(st.session_state.api_url, top["clip_id"]),
-                                                    f"Top match {top['clip_id']}", height=320),
-                                    key=f"match-{model_id}")
+                    st.plotly_chart(
+                        skeleton_figure(
+                            clip_skeleton(st.session_state.api_url, top["clip_id"]),
+                            f"Top match {top['clip_id']}",
+                            height=320,
+                        ),
+                        key=f"match-{model_id}",
+                    )
 
 with evaluate_tab:
-    st.write("Cross-view NM Rank-1 on the split: NM-01–04 gallery, NM-05–06 probes, same-view pairs excluded, "
-             "mean over probe views. Both models are scored by the same function.")
+    st.write(
+        "Cross-view NM Rank-1 on the split: NM-01–04 gallery, NM-05–06 probes, same-view pairs excluded, "
+        "mean over probe views. Both models are scored by the same function."
+    )
     if st.button("Compute Rank-1", type="primary", disabled=not ready):
         results = {}
         for model_id in ready:
@@ -187,11 +232,23 @@ with evaluate_tab:
             cols = st.columns(len(results))
             for col, (model_id, result) in zip(cols, results.items()):
                 col.metric(model_id, f"{result['nm_rank1_percent']:.2f}%")
-            figure = go.Figure([go.Bar(name=m, x=list(r["by_probe_view"]), y=list(r["by_probe_view"].values()))
-                                for m, r in results.items()])
-            figure.update_layout(barmode="group", xaxis_title="Probe view (°)", xaxis_type="category", yaxis_title="NM Rank-1 (%)",
-                                 yaxis_range=[0, 100], height=420)
+            figure = go.Figure(
+                [
+                    go.Bar(name=m, x=list(r["by_probe_view"]), y=list(r["by_probe_view"].values()))
+                    for m, r in results.items()
+                ]
+            )
+            figure.update_layout(
+                barmode="group",
+                xaxis_title="Probe view (°)",
+                xaxis_type="category",
+                yaxis_title="NM Rank-1 (%)",
+                yaxis_range=[0, 100],
+                height=420,
+            )
             st.plotly_chart(figure)
             first = next(iter(results.values()))
-            st.caption(f"{first['identities']} identities · {first['gallery_clips']} gallery clips · "
-                       f"{first['probe_clips']} probe clips · missing: {', '.join(first['missing_clips']) or 'none'}")
+            st.caption(
+                f"{first['identities']} identities · {first['gallery_clips']} gallery clips · "
+                f"{first['probe_clips']} probe clips · missing: {', '.join(first['missing_clips']) or 'none'}"
+            )

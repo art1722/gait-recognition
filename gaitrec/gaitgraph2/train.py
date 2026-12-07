@@ -35,8 +35,20 @@ def seed_training(seed):
 
 
 class BalancedNMBatches:
-    def __init__(self, src, records, poses, identities, clips_per_id, augmented_views,
-                 seed, flip_time=0.5, flip_lr=0.5, sequence_length=60, spatial_augmentation=None):
+    def __init__(
+        self,
+        src,
+        records,
+        poses,
+        identities,
+        clips_per_id,
+        augmented_views,
+        seed,
+        flip_time=0.5,
+        flip_lr=0.5,
+        sequence_length=60,
+        spatial_augmentation=None,
+    ):
         if identities < 2 or clips_per_id < 1 or augmented_views < 1:
             raise ValueError("Need at least two identities and positive clips/views per batch")
         if clips_per_id * augmented_views < 2:
@@ -69,7 +81,7 @@ class BalancedNMBatches:
             x = x.flip(0)
         # Include the last possible contiguous crop, unlike the release's off-by-one random crop.
         start = int(torch.randint(0, len(x) - T + 1, ()).item())
-        x = x[start:start + T]
+        x = x[start : start + T]
         if torch.rand(()) < self.flip_lr:
             x = x[:, self.graph.flip_idx]
         data = SimpleNamespace(x=x)
@@ -117,7 +129,7 @@ def selected_tail_blocks(model, count):
         raise ValueError("Expected the verified ResGCN main_stream + fcn architecture")
     if type(count) is not int or not 1 <= count <= len(model.main_stream):
         raise ValueError(f"last_backbone_blocks must be between 1 and {len(model.main_stream)}")
-    return list(range(len(model.main_stream)-count, len(model.main_stream)))
+    return list(range(len(model.main_stream) - count, len(model.main_stream)))
 
 
 def set_training_mode(model, trainable_scope, last_backbone_blocks=None):
@@ -149,21 +161,28 @@ def configure_trainable(model, scope, last_backbone_blocks=None):
 
 def trainable_manifest(model, scope, last_backbone_blocks=None):
     tail = selected_tail_blocks(model, last_backbone_blocks) if scope == "last_blocks" else []
-    return {"scope": scope, "last_backbone_blocks": last_backbone_blocks if tail else None,
-            "total_main_stream_blocks": len(model.main_stream),
-            "trainable_main_stream_indices": list(range(len(model.main_stream))) if scope == "all" else tail,
-            "trainable_parameter_count": sum(p.numel() for p in model.parameters() if p.requires_grad),
-            "total_parameter_count": sum(p.numel() for p in model.parameters()),
-            "trainable_parameter_names": [name for name, p in model.named_parameters() if p.requires_grad],
-            "frozen_parameter_names": [name for name, p in model.named_parameters() if not p.requires_grad],
-            "batchnorm_policy": "all update" if scope == "all" else (
-                "late selected blocks update; early backbone stays eval" if tail else "all backbone BN frozen")}
+    return {
+        "scope": scope,
+        "last_backbone_blocks": last_backbone_blocks if tail else None,
+        "total_main_stream_blocks": len(model.main_stream),
+        "trainable_main_stream_indices": list(range(len(model.main_stream))) if scope == "all" else tail,
+        "trainable_parameter_count": sum(p.numel() for p in model.parameters() if p.requires_grad),
+        "total_parameter_count": sum(p.numel() for p in model.parameters()),
+        "trainable_parameter_names": [name for name, p in model.named_parameters() if p.requires_grad],
+        "frozen_parameter_names": [name for name, p in model.named_parameters() if not p.requires_grad],
+        "batchnorm_policy": "all update"
+        if scope == "all"
+        else ("late selected blocks update; early backbone stays eval" if tail else "all backbone BN frozen"),
+    }
 
 
 def rng_snapshot(sampler):
-    return {"python": random.getstate(), "numpy": sampler.rng.bit_generator.state,
-            "torch_cpu": torch.get_rng_state(),
-            "torch_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []}
+    return {
+        "python": random.getstate(),
+        "numpy": sampler.rng.bit_generator.state,
+        "torch_cpu": torch.get_rng_state(),
+        "torch_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
+    }
 
 
 def restore_rng(saved, sampler):
@@ -182,17 +201,30 @@ def training_fingerprint(config):
 
 
 def fresh_state(config, fingerprint):
-    return {"format_version": 1, "config": config, "fingerprint": fingerprint,
-            "next_epoch": 1, "next_step": 0, "global_step": 0,
-            "epoch_loss_sum": 0.0, "epoch_loss_count": 0,
-            "best_dev_rank1": None, "best_epoch": None, "history": [], "complete": False}
+    return {
+        "format_version": 1,
+        "config": config,
+        "fingerprint": fingerprint,
+        "next_epoch": 1,
+        "next_step": 0,
+        "global_step": 0,
+        "epoch_loss_sum": 0.0,
+        "epoch_loss_count": 0,
+        "best_dev_rank1": None,
+        "best_epoch": None,
+        "history": [],
+        "complete": False,
+    }
 
 
 def save_training_checkpoint(path, model, optimizer, scheduler, sampler, state, local_dir):
     value = dict(state)
-    value.update(model_state={k: v.detach().cpu() for k, v in model.state_dict().items()},
-                 optimizer_state=optimizer.state_dict(), scheduler_state=scheduler.state_dict(),
-                 rng=rng_snapshot(sampler))
+    value.update(
+        model_state={k: v.detach().cpu() for k, v in model.state_dict().items()},
+        optimizer_state=optimizer.state_dict(),
+        scheduler_state=scheduler.state_dict(),
+        rng=rng_snapshot(sampler),
+    )
     atomic_torch_save(value, path, local_dir)
 
 
@@ -204,12 +236,20 @@ def restore_training_checkpoint(path, model, optimizer, scheduler, sampler, fing
     optimizer.load_state_dict(value["optimizer_state"])
     scheduler.load_state_dict(value["scheduler_state"])
     restore_rng(value["rng"], sampler)
-    return {k: v for k, v in value.items()
-            if k not in {"model_state", "optimizer_state", "scheduler_state", "rng"}}
+    return {k: v for k, v in value.items() if k not in {"model_state", "optimizer_state", "scheduler_state", "rng"}}
 
 
-def make_loss_diagnostics(sampler, eval_features, eval_records, config, run_dir, *,
-                          loss_diagnostic_seed, loss_diagnostic_batches, loss_eval_every_epochs):
+def make_loss_diagnostics(
+    sampler,
+    eval_features,
+    eval_records,
+    config,
+    run_dir,
+    *,
+    loss_diagnostic_seed,
+    loss_diagnostic_batches,
+    loss_eval_every_epochs,
+):
     """Fixed, equal P×K batches with distinct clips, centered inputs, no augmentation/TTA."""
     src, T = sampler.src, sampler.sequence_length
     if config["mode"] != "dev":
@@ -229,7 +269,7 @@ def make_loss_diagnostics(sampler, eval_features, eval_records, config, run_dir,
         subjects = sorted(groups)
         if len(subjects) < identities or any(len(indices) < clips for indices in groups.values()):
             raise ValueError("Not enough validation/train identities or distinct clips for matched loss P×K")
-        rng = np.random.default_rng(loss_diagnostic_seed+seed_offset)
+        rng = np.random.default_rng(loss_diagnostic_seed + seed_offset)
         labels = {subject: idx for idx, subject in enumerate(subjects)}
         batches[name] = []
         keys[name] = []
@@ -239,26 +279,41 @@ def make_loss_diagnostics(sampler, eval_features, eval_records, config, run_dir,
             for subject in rng.choice(subjects, identities, replace=False):
                 chosen = rng.choice(groups[subject], clips, replace=False)
                 indices.extend(int(i) for i in chosen)
-                batch_labels.extend([labels[subject]]*clips)
+                batch_labels.extend([labels[subject]] * clips)
             if name == "train":
-                tensors = [sampler.multi(SimpleNamespace(x=src.Aug.SelectSequenceCenter(T)(
-                    SimpleNamespace(x=sampler.poses[idx].clone())).x)).x for idx in indices]
+                tensors = [
+                    sampler.multi(
+                        SimpleNamespace(
+                            x=src.Aug.SelectSequenceCenter(T)(SimpleNamespace(x=sampler.poses[idx].clone())).x
+                        )
+                    ).x
+                    for idx in indices
+                ]
                 inputs = torch.stack(tensors)
             else:
                 inputs = eval_features[indices].clone()
             batches[name].append((inputs, torch.tensor(batch_labels, dtype=torch.long)))
             keys[name].append([records[idx]["relative"] for idx in indices])
-    protocol = {"version": "fixed-centered-PK-SupCon-v1", "sequence_length": T,
-                "identities_per_batch": identities, "clips_per_id": clips,
-                "batches_per_split": loss_diagnostic_batches,
-                "seed": loss_diagnostic_seed, "every_epochs": loss_eval_every_epochs,
-                "temperature": config["temperature"], "train_data_sha256": config.get("train_data_sha256"),
-                "eval_data_sha256": config.get("eval_data_sha256"), "clips": keys,
-                "mode": "model.eval, centered crops, no random augmentation, no TTA",
-                "interpretation": "fixed-batch diagnostic estimate; not full validation loss; compare train-eval vs val-eval"}
-    path = Path(run_dir)/"loss_diagnostic_protocol.json"
+    protocol = {
+        "version": "fixed-centered-PK-SupCon-v1",
+        "sequence_length": T,
+        "identities_per_batch": identities,
+        "clips_per_id": clips,
+        "batches_per_split": loss_diagnostic_batches,
+        "seed": loss_diagnostic_seed,
+        "every_epochs": loss_eval_every_epochs,
+        "temperature": config["temperature"],
+        "train_data_sha256": config.get("train_data_sha256"),
+        "eval_data_sha256": config.get("eval_data_sha256"),
+        "clips": keys,
+        "mode": "model.eval, centered crops, no random augmentation, no TTA",
+        "interpretation": "fixed-batch diagnostic estimate; not full validation loss; compare train-eval vs val-eval",
+    }
+    path = Path(run_dir) / "loss_diagnostic_protocol.json"
     if path.exists() and json.loads(path.read_text()) != protocol:
-        raise ValueError("Loss diagnostic sampling settings differ from this run. Keep them fixed or use a new run_name.")
+        raise ValueError(
+            "Loss diagnostic sampling settings differ from this run. Keep them fixed or use a new run_name."
+        )
     atomic_json(path, protocol)
     return batches
 
@@ -291,9 +346,22 @@ def fixed_eval_losses(model, batches, temperature):
             torch.cuda.set_rng_state_all(cuda_rng)
 
 
-def fit_nm(src, model, sampler, config, run_dir, eval_features=None, eval_records=None,
-           resume=True, local_dir=None, stop_after_epochs=None, stop_after_steps=None,
-           initial_dev_score=None, loss_diagnostics=None, loss_eval_every_epochs=1):
+def fit_nm(
+    src,
+    model,
+    sampler,
+    config,
+    run_dir,
+    eval_features=None,
+    eval_records=None,
+    resume=True,
+    local_dir=None,
+    stop_after_epochs=None,
+    stop_after_steps=None,
+    initial_dev_score=None,
+    loss_diagnostics=None,
+    loss_eval_every_epochs=1,
+):
     sequence_length = config["sequence_length"]
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -316,8 +384,7 @@ def fit_nm(src, model, sampler, config, run_dir, eval_features=None, eval_record
         raise ValueError("Positive epochs and steps_per_epoch are required")
     parameters = configure_trainable(model, config["trainable_scope"], config.get("last_backbone_blocks"))
     optimizer = torch.optim.Adam(parameters, lr=config["learning_rate"], weight_decay=config["weight_decay"])
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-        optimizer, T_max=epochs, eta_min=config["min_learning_rate"])
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=config["min_learning_rate"])
     fingerprint = training_fingerprint(config)
     last_path, best_path = run_dir / "last.pt", run_dir / "best_dev.pt"
     if last_path.exists():
@@ -330,14 +397,25 @@ def fit_nm(src, model, sampler, config, run_dir, eval_features=None, eval_record
         atomic_json(run_dir / "training_config.json", config)
         if mode == "dev":
             if initial_dev_score is None:
-                _, initial = evaluate_model(src, model, eval_features, eval_records, sequence_length,
-                                            config["eval_batch_size"], config["tta"])
+                _, initial = evaluate_model(
+                    src, model, eval_features, eval_records, sequence_length, config["eval_batch_size"], config["tta"]
+                )
             else:
                 initial = {"mean": float(initial_dev_score)}  # same released model / data / protocol
             state.update(best_dev_rank1=initial["mean"], best_epoch=0)
-            initial_losses = fixed_eval_losses(model, loss_diagnostics, config["temperature"]) if loss_diagnostics else {}
-            state["history"].append({"epoch": 0, "train_loss": None, "dev_rank1_percent": initial["mean"],
-                                     "learning_rate": config["learning_rate"], "global_step": 0, **initial_losses})
+            initial_losses = (
+                fixed_eval_losses(model, loss_diagnostics, config["temperature"]) if loss_diagnostics else {}
+            )
+            state["history"].append(
+                {
+                    "epoch": 0,
+                    "train_loss": None,
+                    "dev_rank1_percent": initial["mean"],
+                    "learning_rate": config["learning_rate"],
+                    "global_step": 0,
+                    **initial_losses,
+                }
+            )
             print(f"Initial development Rank-1: {initial['mean']:.2f}%")
             save_training_checkpoint(best_path, model, optimizer, scheduler, sampler, state, local_dir)
         save_training_checkpoint(last_path, model, optimizer, scheduler, sampler, state, local_dir)
@@ -374,8 +452,9 @@ def fit_nm(src, model, sampler, config, run_dir, eval_features=None, eval_record
                 if not torch.isfinite(loss):
                     raise FloatingPointError("Non-finite training loss. Last completed checkpoint remains available.")
                 loss.backward()
-                gradient_norm = torch.nn.utils.clip_grad_norm_(parameters, config["gradient_clip_norm"],
-                                                               error_if_nonfinite=True)
+                gradient_norm = torch.nn.utils.clip_grad_norm_(
+                    parameters, config["gradient_clip_norm"], error_if_nonfinite=True
+                )
                 optimizer.step()
                 value = float(loss.detach())
                 state["epoch_loss_sum"] += value
@@ -395,29 +474,47 @@ def fit_nm(src, model, sampler, config, run_dir, eval_features=None, eval_record
             mean_loss = state["epoch_loss_sum"] / state["epoch_loss_count"]
             dev_score = None
             if mode == "dev" and (epoch % config["eval_every_epochs"] == 0 or epoch == epochs):
-                _, result = evaluate_model(src, model, eval_features, eval_records, sequence_length,
-                                           config["eval_batch_size"], config["tta"])
+                _, result = evaluate_model(
+                    src, model, eval_features, eval_records, sequence_length, config["eval_batch_size"], config["tta"]
+                )
                 dev_score = result["mean"]
             diagnostic_losses = {}
             if loss_diagnostics and (epoch % loss_eval_every_epochs == 0 or epoch == epochs):
                 diagnostic_losses = fixed_eval_losses(model, loss_diagnostics, config["temperature"])
             scheduler.step()
-            state["history"].append({"epoch": epoch, "train_loss": mean_loss,
-                                     "dev_rank1_percent": dev_score, "learning_rate": learning_rate,
-                                     "global_step": state["global_step"], **diagnostic_losses})
-            state.update(next_epoch=epoch + 1, next_step=0, epoch_loss_sum=0.0, epoch_loss_count=0,
-                         complete=epoch == epochs)
+            state["history"].append(
+                {
+                    "epoch": epoch,
+                    "train_loss": mean_loss,
+                    "dev_rank1_percent": dev_score,
+                    "learning_rate": learning_rate,
+                    "global_step": state["global_step"],
+                    **diagnostic_losses,
+                }
+            )
+            state.update(
+                next_epoch=epoch + 1, next_step=0, epoch_loss_sum=0.0, epoch_loss_count=0, complete=epoch == epochs
+            )
             if dev_score is not None and (state["best_dev_rank1"] is None or dev_score > state["best_dev_rank1"]):
                 state.update(best_dev_rank1=dev_score, best_epoch=epoch)
                 save_training_checkpoint(best_path, model, optimizer, scheduler, sampler, state, local_dir)
             save_training_checkpoint(last_path, model, optimizer, scheduler, sampler, state, local_dir)
             pd.DataFrame(state["history"]).to_csv(run_dir / "training_history.csv", index=False)
-            print(f"Epoch {epoch}: loss={mean_loss:.4f}" +
-                  (f", development Rank-1={dev_score:.2f}%, best epoch={state['best_epoch']}"
-                   if dev_score is not None else ""), flush=True)
+            print(
+                f"Epoch {epoch}: loss={mean_loss:.4f}"
+                + (
+                    f", development Rank-1={dev_score:.2f}%, best epoch={state['best_epoch']}"
+                    if dev_score is not None
+                    else ""
+                ),
+                flush=True,
+            )
             if diagnostic_losses:
-                print(f"  Fixed-batch train-eval loss={diagnostic_losses['train_eval_loss']:.4f}, "
-                      f"validation-eval loss={diagnostic_losses['val_eval_loss']:.4f}", flush=True)
+                print(
+                    f"  Fixed-batch train-eval loss={diagnostic_losses['train_eval_loss']:.4f}, "
+                    f"validation-eval loss={diagnostic_losses['val_eval_loss']:.4f}",
+                    flush=True,
+                )
             if mode == "final" and final_target and epoch == final_target:
                 state["final_stop_reached"] = True
                 save_training_checkpoint(final_path, model, optimizer, scheduler, sampler, state, local_dir)

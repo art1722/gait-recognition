@@ -50,8 +50,9 @@ def test_missing_training_clip_must_be_declared(tmp_path):
     records = discover_train(tmp_path, ["001", "002"], ALL, allowed_missing=["001/bg-02/090/090.pkl"])
     assert len(records) == 2 * 10 * 11 - 1
     with pytest.raises(ValueError):
-        discover_train(tmp_path, ["001", "002"], ALL,
-                       allowed_missing=["001/bg-02/090/090.pkl", "002/cl-01/000/000.pkl"])
+        discover_train(
+            tmp_path, ["001", "002"], ALL, allowed_missing=["001/bg-02/090/090.pkl", "002/cl-01/000/000.pkl"]
+        )
     with pytest.raises(ValueError):
         discover_train(tmp_path, ["001", "002"], ALL, allowed_missing=["003/bg-01/000/000.pkl"])
 

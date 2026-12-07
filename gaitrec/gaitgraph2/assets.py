@@ -19,12 +19,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .constants import (CASIA_B_CHECKPOINT_RELATIVE, CASIA_B_CHECKPOINT_SHA256, CHECKPOINTS,
-                        RELEASE_SHA, RELEASE_URL, SOURCE_SHA, SOURCE_URL)
+from .constants import (
+    CASIA_B_CHECKPOINT_RELATIVE,
+    CASIA_B_CHECKPOINT_SHA256,
+    CHECKPOINTS,
+    RELEASE_SHA,
+    RELEASE_URL,
+    SOURCE_SHA,
+    SOURCE_URL,
+)
 from .utils import sha256_file
 
-FETCH_HINT = ("Run `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir <assets_dir>` on a machine "
-              "with internet access (LANTA login node), or set allow_download: true.")
+FETCH_HINT = (
+    "Run `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir <assets_dir>` on a machine "
+    "with internet access (LANTA login node), or set allow_download: true."
+)
 
 
 def download_verified(url, destination, expected_sha, drive_cache=None, allow_download=True):
@@ -69,17 +78,22 @@ def _extract_member(archive, relative, dest, expected):
     partial.replace(dest)
 
 
-def get_official_assets(assets_dir, project_dir=None, cache_on_drive=True, include_weights=True,
-                        allow_download=True):
+def get_official_assets(assets_dir, project_dir=None, cache_on_drive=True, include_weights=True, allow_download=True):
     """Return (GaitGraph source dir, checkpoint root). Layout matches V3 ``official_assets``."""
     assets = Path(assets_dir)
     cache = Path(project_dir) / "pretrained_cache" if project_dir and cache_on_drive else None
     weights = None
     if include_weights:
-        weights = download_verified(RELEASE_URL, assets / "model_weights.zip", RELEASE_SHA,
-                                    cache / "model_weights.zip" if cache else None, allow_download)
-    source_zip = download_verified(SOURCE_URL, assets / "source_v0.1.zip", SOURCE_SHA,
-                                   cache / "source_v0.1.zip" if cache else None, allow_download)
+        weights = download_verified(
+            RELEASE_URL,
+            assets / "model_weights.zip",
+            RELEASE_SHA,
+            cache / "model_weights.zip" if cache else None,
+            allow_download,
+        )
+    source_zip = download_verified(
+        SOURCE_URL, assets / "source_v0.1.zip", SOURCE_SHA, cache / "source_v0.1.zip" if cache else None, allow_download
+    )
     source_root = assets / "source"
     marker = source_root / ".extracted_sha256"
     candidates = list(source_root.glob("*/GaitGraph"))
@@ -118,6 +132,7 @@ def casia_b_checkpoint_path(assets_dir):
 @dataclass(frozen=True)
 class Source:
     """The official v0.1 modules used by this pipeline (V3 globals Graph/Aug/MultiInput/create_resgcn)."""
+
     root: Path
     Graph: Any
     Aug: Any
@@ -129,8 +144,10 @@ def load_source(source) -> Source:
     source = Path(source).resolve()
     existing = sys.modules.get("models")
     if existing and Path(getattr(existing, "__file__", "")).resolve() != source / "models/__init__.py":
-        raise RuntimeError("Another `models` package is loaded (e.g. GaitGraph-1 via gaitrec.gaitgraph1.external). "
-                           "Use a fresh process for GaitGraph2.")
+        raise RuntimeError(
+            "Another `models` package is loaded (e.g. GaitGraph-1 via gaitrec.gaitgraph1.external). "
+            "Use a fresh process for GaitGraph2."
+        )
     if str(source) not in sys.path:
         sys.path.insert(0, str(source))
     create_resgcn = importlib.import_module("models.ResGCNv1").create

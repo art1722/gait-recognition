@@ -5,19 +5,20 @@ Only load trusted project pickle files.
 """
 
 from __future__ import annotations
-from pathlib import Path
-from typing import Dict, List, Tuple
+
 import pickle
 import random
+from pathlib import Path
+from typing import Dict, List, Tuple
+
 import numpy as np
 import torch
 from torch.utils.data import Dataset, Sampler
-from .constants import NUM_KEYPOINTS, INPUT_CHANNELS
+
+from .constants import INPUT_CHANNELS, NUM_KEYPOINTS
 
 
-def build_samples(
-    data_root: Path, subject_ids: List[str], sequences: List[str], views: List[str]
-):
+def build_samples(data_root: Path, subject_ids: List[str], sequences: List[str], views: List[str]):
     data_root = Path(data_root)
     samples = []
     missing = []
@@ -61,13 +62,9 @@ def validate_skeleton(skeleton, source="input") -> np.ndarray:
     if skeleton.ndim != 3:
         raise ValueError(f"Expected (T,17,3), got {skeleton.shape} in {source}")
     if skeleton.shape[1] != NUM_KEYPOINTS:
-        raise ValueError(
-            f"Expected {NUM_KEYPOINTS} joints, got {skeleton.shape[1]} in {source}"
-        )
+        raise ValueError(f"Expected {NUM_KEYPOINTS} joints, got {skeleton.shape[1]} in {source}")
     if skeleton.shape[2] < INPUT_CHANNELS:
-        raise ValueError(
-            f"Expected x,y,confidence channels, got {skeleton.shape} in {source}"
-        )
+        raise ValueError(f"Expected x,y,confidence channels, got {skeleton.shape} in {source}")
 
     skeleton = skeleton[:, :, :3]
 
@@ -166,16 +163,9 @@ class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
                 f"but dataset has only {len(subjects)} identities."
             )
 
-        too_small = [
-            subject
-            for subject, indices in indices_by_subject.items()
-            if len(indices) < samples_per_identity
-        ]
+        too_small = [subject for subject, indices in indices_by_subject.items() if len(indices) < samples_per_identity]
         if too_small:
-            raise ValueError(
-                f"Some identities have fewer than K={samples_per_identity} clips: "
-                f"{too_small[:10]}"
-            )
+            raise ValueError(f"Some identities have fewer than K={samples_per_identity} clips: {too_small[:10]}")
 
         rng = random.Random(seed)
         batches: List[List[int]] = []
@@ -189,9 +179,7 @@ class FixedIdentityBalancedBatchSampler(Sampler[List[int]]):
 
             batch = []
             for subject in selected_subjects:
-                batch.extend(
-                    rng.sample(indices_by_subject[subject], samples_per_identity)
-                )
+                batch.extend(rng.sample(indices_by_subject[subject], samples_per_identity))
             batches.append(batch)
 
         self._batches = batches

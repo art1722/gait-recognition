@@ -33,15 +33,27 @@ def clip_key(name, sequences=NM_SEQUENCES):
     if len(parts) < 4:
         return None
     subject, sequence, view, filename = parts[-4:]
-    if (len(subject) == 3 and subject.isdigit() and sequence in sequences
-            and view in NM_VIEWS and filename == f"{view}.pkl"):
+    if (
+        len(subject) == 3
+        and subject.isdigit()
+        and sequence in sequences
+        and view in NM_VIEWS
+        and filename == f"{view}.pkl"
+    ):
         return subject, sequence, view
     return None
 
 
-def stage_nm(project_dir, workspace, subjects, source_mode="auto",
-             zip_name="CASIA-B_HRNet.zip", folder_name="CASIA-B_HRNet", data_root=None,
-             sequences=NM_SEQUENCES):
+def stage_nm(
+    project_dir,
+    workspace,
+    subjects,
+    source_mode="auto",
+    zip_name="CASIA-B_HRNet.zip",
+    folder_name="CASIA-B_HRNet",
+    data_root=None,
+    sequences=NM_SEQUENCES,
+):
     project_dir, workspace = Path(project_dir), Path(workspace)
     sequences = list(sequences)
     if source_mode == "direct":
@@ -49,8 +61,7 @@ def stage_nm(project_dir, workspace, subjects, source_mode="auto",
         if not root.is_dir():
             raise FileNotFoundError(f"Dataset folder not found: {root}")
         print(f"Reading clips in place (no copy): {root}")
-        return root, {"mode": "direct", "path": str(root), "selected_clips": None,
-                      "archive_size_bytes": None}
+        return root, {"mode": "direct", "path": str(root), "selected_clips": None, "archive_size_bytes": None}
     zip_source = project_dir / zip_name
     folder_source = Path(data_root) if data_root else project_dir / folder_name
     if source_mode == "auto":
@@ -74,11 +85,10 @@ def stage_nm(project_dir, workspace, subjects, source_mode="auto",
         local_archive = workspace / "dataset_download" / source.name
         local_archive.parent.mkdir(parents=True, exist_ok=True)
         marker = local_archive.with_suffix(local_archive.suffix + ".source.json")
-        info = {"source": str(source), "size": source.stat().st_size,
-                "mtime_ns": source.stat().st_mtime_ns}
+        info = {"source": str(source), "size": source.stat().st_size, "mtime_ns": source.stat().st_mtime_ns}
         old = json.loads(marker.read_text()) if marker.exists() else None
         if not local_archive.exists() or old != info:
-            print(f"Copying CASIA-B archive to local disk: {info['size']/1e6:.1f} MB")
+            print(f"Copying CASIA-B archive to local disk: {info['size'] / 1e6:.1f} MB")
             temp = local_archive.with_name(local_archive.name + ".partial")
             shutil.copyfile(source, temp)
             temp.replace(local_archive)
@@ -114,10 +124,16 @@ def stage_nm(project_dir, workspace, subjects, source_mode="auto",
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(src, dest)
                     copied += 1
-    print(f"Selected {copied} clips ({', '.join(sequences)}); "
-          f"expected {len(subjects)*len(sequences)*len(NM_VIEWS)}. Source: {source_mode}")
-    return local_root, {"mode": source_mode, "path": str(source), "selected_clips": copied,
-                        "archive_size_bytes": source.stat().st_size if source_mode == "zip" else None}
+    print(
+        f"Selected {copied} clips ({', '.join(sequences)}); "
+        f"expected {len(subjects) * len(sequences) * len(NM_VIEWS)}. Source: {source_mode}"
+    )
+    return local_root, {
+        "mode": source_mode,
+        "path": str(source),
+        "selected_clips": copied,
+        "archive_size_bytes": source.stat().st_size if source_mode == "zip" else None,
+    }
 
 
 def load_skeleton(path):
@@ -147,14 +163,22 @@ def nm_view_coverage(records, subjects):
         for view in NM_VIEWS:
             for role, expected in [("gallery", 4), ("probe", 2)]:
                 count = counts.get((subject, view, role), 0)
-                rows.append({"subject": subject, "view": view, "role": role,
-                             "available_clips": count, "expected_clips": expected})
+                rows.append(
+                    {
+                        "subject": subject,
+                        "view": view,
+                        "role": role,
+                        "available_clips": count,
+                        "expected_clips": expected,
+                    }
+                )
                 if count == 0:
                     gaps.append(f"{subject}/{view}/{role}")
     if gaps:
         raise ValueError(
             "Missing all gallery or probe clips for an identity/view. "
-            f"First gaps: {gaps[:8]}. Evaluation cannot keep the declared identity set at every view.")
+            f"First gaps: {gaps[:8]}. Evaluation cannot keep the declared identity set at every view."
+        )
     return rows
 
 
@@ -173,29 +197,43 @@ def discover_nm(root, subjects, allowed_missing=(), return_coverage=False):
                 if not path.is_file():
                     missing.append(relative)
                 else:
-                    records.append({"subject": subject, "sequence": sequence, "view": view,
-                                    "relative": relative, "path": str(path)})
+                    records.append(
+                        {
+                            "subject": subject,
+                            "sequence": sequence,
+                            "view": view,
+                            "relative": relative,
+                            "path": str(path),
+                        }
+                    )
     unexpected = [relative for relative in missing if relative not in allowed]
     if unexpected:
         raise FileNotFoundError(
-            f"Missing {len(unexpected)} undeclared NM clips out of {len(subjects)*66} expected. "
+            f"Missing {len(unexpected)} undeclared NM clips out of {len(subjects) * 66} expected. "
             f"First missing: {unexpected[:8]}. Confirm evaluation omissions before adding them "
             "to known_missing_eval_clips. Training coverage remains strict."
         )
     view_rows = nm_view_coverage(records, subjects)
     gallery = [r for r in records if r["sequence"] in NM_SEQUENCES[:4]]
     probes = [r for r in records if r["sequence"] in NM_SEQUENCES[4:]]
-    coverage = {"expected_clips": len(subjects)*66, "available_clips": len(records),
-                "identities": len(subjects), "missing_clips": missing, "missing_count": len(missing),
-                "gallery_expected": len(subjects)*44, "gallery_available": len(gallery),
-                "probe_expected": len(subjects)*22, "probe_available": len(probes),
-                "missing_gallery_clips": [r for r in missing if r.split('/')[1] in NM_SEQUENCES[:4]],
-                "missing_probe_clips": [r for r in missing if r.split('/')[1] in NM_SEQUENCES[4:]],
-                "every_identity_present_at_every_gallery_and_probe_view": True,
-                "policy": "use available declared clips; no replacement; preserve view-macro averaging",
-                "view_coverage": view_rows}
+    coverage = {
+        "expected_clips": len(subjects) * 66,
+        "available_clips": len(records),
+        "identities": len(subjects),
+        "missing_clips": missing,
+        "missing_count": len(missing),
+        "gallery_expected": len(subjects) * 44,
+        "gallery_available": len(gallery),
+        "probe_expected": len(subjects) * 22,
+        "probe_available": len(probes),
+        "missing_gallery_clips": [r for r in missing if r.split("/")[1] in NM_SEQUENCES[:4]],
+        "missing_probe_clips": [r for r in missing if r.split("/")[1] in NM_SEQUENCES[4:]],
+        "every_identity_present_at_every_gallery_and_probe_view": True,
+        "policy": "use available declared clips; no replacement; preserve view-macro averaging",
+        "view_coverage": view_rows,
+    }
     if missing:
-        print(f"Declared evaluation omissions: {len(missing)}. Using {len(records)}/{len(subjects)*66} clips.")
+        print(f"Declared evaluation omissions: {len(missing)}. Using {len(records)}/{len(subjects) * 66} clips.")
         for relative in missing:
             print("  Missing:", relative)
     return (records, coverage) if return_coverage else records
@@ -218,14 +256,22 @@ def discover_train(root, subjects, sequences=NM_SEQUENCES, allowed_missing=()):
                 if not path.is_file():
                     missing.append(relative)
                 else:
-                    records.append({"subject": subject, "sequence": sequence, "view": view,
-                                    "relative": relative, "path": str(path)})
+                    records.append(
+                        {
+                            "subject": subject,
+                            "sequence": sequence,
+                            "view": view,
+                            "relative": relative,
+                            "path": str(path),
+                        }
+                    )
     unexpected = [relative for relative in missing if relative not in allowed]
     if unexpected:
         raise FileNotFoundError(
             f"Missing {len(unexpected)} undeclared training clips out of "
-            f"{len(subjects)*len(sequences)*len(NM_VIEWS)} expected. First missing: {unexpected[:8]}. "
-            "Declare confirmed omissions in known_missing_train_clips.")
+            f"{len(subjects) * len(sequences) * len(NM_VIEWS)} expected. First missing: {unexpected[:8]}. "
+            "Declare confirmed omissions in known_missing_train_clips."
+        )
     stale = sorted(allowed - set(missing))
     if stale:
         raise ValueError(f"Declared missing training clips exist on disk: {stale[:8]}")
@@ -241,23 +287,38 @@ def audit_nm(records):
     for record in records:
         raw = load_skeleton(record["path"])
         confidence = raw[:, :, 2]
-        rows.append({"clip": record["relative"], "subject": record["subject"],
-                     "sequence": record["sequence"], "view": record["view"],
-                     "frames": len(raw), "sha256": sha256_file(record["path"]),
-                     "x_min": float(raw[:, :, 0].min()), "x_max": float(raw[:, :, 0].max()),
-                     "y_min": float(raw[:, :, 1].min()), "y_max": float(raw[:, :, 1].max()),
-                     "confidence_min": float(confidence.min()), "confidence_max": float(confidence.max()),
-                     "confidence_mean": float(confidence.mean()),
-                     "confidence_outside_0_1": int(((confidence < 0) | (confidence > 1)).sum()),
-                     "x_zero": int((raw[:, :, 0] == 0).sum())})
-    fingerprint = hashlib.sha256(json.dumps([(r['clip'], r['sha256']) for r in rows]).encode()).hexdigest()
-    summary = {"clips": len(rows), "identities": len({r['subject'] for r in rows}),
-               "frames_min": min(r['frames'] for r in rows), "frames_max": max(r['frames'] for r in rows),
-               "x_range": [min(r['x_min'] for r in rows), max(r['x_max'] for r in rows)],
-               "y_range": [min(r['y_min'] for r in rows), max(r['y_max'] for r in rows)],
-               "confidence_range": [min(r['confidence_min'] for r in rows), max(r['confidence_max'] for r in rows)],
-               "confidence_outside_0_1": sum(r['confidence_outside_0_1'] for r in rows),
-               "x_zero": sum(r['x_zero'] for r in rows), "data_sha256": fingerprint,
-               "confidence_policy": "preserve original values; no clipping",
-               "coordinate_policy": "preserve supplied x/y; no rescaling"}
+        rows.append(
+            {
+                "clip": record["relative"],
+                "subject": record["subject"],
+                "sequence": record["sequence"],
+                "view": record["view"],
+                "frames": len(raw),
+                "sha256": sha256_file(record["path"]),
+                "x_min": float(raw[:, :, 0].min()),
+                "x_max": float(raw[:, :, 0].max()),
+                "y_min": float(raw[:, :, 1].min()),
+                "y_max": float(raw[:, :, 1].max()),
+                "confidence_min": float(confidence.min()),
+                "confidence_max": float(confidence.max()),
+                "confidence_mean": float(confidence.mean()),
+                "confidence_outside_0_1": int(((confidence < 0) | (confidence > 1)).sum()),
+                "x_zero": int((raw[:, :, 0] == 0).sum()),
+            }
+        )
+    fingerprint = hashlib.sha256(json.dumps([(r["clip"], r["sha256"]) for r in rows]).encode()).hexdigest()
+    summary = {
+        "clips": len(rows),
+        "identities": len({r["subject"] for r in rows}),
+        "frames_min": min(r["frames"] for r in rows),
+        "frames_max": max(r["frames"] for r in rows),
+        "x_range": [min(r["x_min"] for r in rows), max(r["x_max"] for r in rows)],
+        "y_range": [min(r["y_min"] for r in rows), max(r["y_max"] for r in rows)],
+        "confidence_range": [min(r["confidence_min"] for r in rows), max(r["confidence_max"] for r in rows)],
+        "confidence_outside_0_1": sum(r["confidence_outside_0_1"] for r in rows),
+        "x_zero": sum(r["x_zero"] for r in rows),
+        "data_sha256": fingerprint,
+        "confidence_policy": "preserve original values; no clipping",
+        "coordinate_policy": "preserve supplied x/y; no rescaling",
+    }
     return rows, summary

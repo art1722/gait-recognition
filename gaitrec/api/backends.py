@@ -26,6 +26,7 @@ def _sha256(path) -> str:
 class GaitGraph1Backend:
     def __init__(self, spec: dict, device: str):
         import torch
+
         from gaitrec.gaitgraph1.config import load_config
         from gaitrec.gaitgraph1.external import load_gaitgraph
         from gaitrec.gaitgraph1.models import build_resgcn, read_checkpoint, validate_checkpoint_config
@@ -33,8 +34,7 @@ class GaitGraph1Backend:
 
         self.device = _device(device)
         self.use_amp = self.device.type == "cuda"
-        self.cfg = load_config(spec["config"], environ={}, split=spec["split"],
-                               gaitgraph_repo=spec["gaitgraph_repo"])
+        self.cfg = load_config(spec["config"], environ={}, split=spec["split"], gaitgraph_repo=spec["gaitgraph_repo"])
         upstream = load_gaitgraph(self.cfg.gaitgraph_repo)
         graph = upstream.Graph("coco")
         self.transform = make_eval_transform(self.cfg, upstream, graph)
@@ -45,12 +45,17 @@ class GaitGraph1Backend:
         self.model.eval()
         self.torch = torch
         self.info = {
-            "approach": "gaitgraph1", "network": self.cfg.network_name,
-            "embedding_dim": self.cfg.embedding_dim, "sequence_length": self.cfg.sequence_length,
+            "approach": "gaitgraph1",
+            "network": self.cfg.network_name,
+            "embedding_dim": self.cfg.embedding_dim,
+            "sequence_length": self.cfg.sequence_length,
             "test_time_augmentation": "mean of forward and time-reversed" if self.cfg.use_eval_time_reverse else "none",
-            "normalization": "none", "distance": "euclidean",
-            "checkpoint_epoch": checkpoint.get("epoch"), "checkpoint_sha256": _sha256(spec["checkpoint"]),
-            "missing_checkpoint_metadata": missing_metadata, "device": str(self.device),
+            "normalization": "none",
+            "distance": "euclidean",
+            "checkpoint_epoch": checkpoint.get("epoch"),
+            "checkpoint_sha256": _sha256(spec["checkpoint"]),
+            "missing_checkpoint_metadata": missing_metadata,
+            "device": str(self.device),
         }
 
     def embed(self, skeletons: Sequence[np.ndarray]) -> np.ndarray:
@@ -58,13 +63,15 @@ class GaitGraph1Backend:
         from gaitrec.gaitgraph1.inference import embed_batch
 
         clips = self.torch.stack([self.transform(validate_skeleton(s)) for s in skeletons])
-        return embed_batch(self.model, clips, device=self.device, use_amp=self.use_amp,
-                           use_time_reverse=self.cfg.use_eval_time_reverse)
+        return embed_batch(
+            self.model, clips, device=self.device, use_amp=self.use_amp, use_time_reverse=self.cfg.use_eval_time_reverse
+        )
 
 
 class GaitGraph2Backend:
     def __init__(self, spec: dict, device: str):
         import torch
+
         from gaitrec.gaitgraph2.assets import get_official_assets, load_source
         from gaitrec.gaitgraph2.models import load_selected, make_random_backbone, require_restricted_loader
 
@@ -75,20 +82,23 @@ class GaitGraph2Backend:
         self.device = _device(device)
         self.sequence_length = int(spec["sequence_length"])
         self.tta = bool(spec["tta"])
-        source, _ = get_official_assets(spec["assets_dir"], None, False, include_weights=False,
-                                        allow_download=False)
+        source, _ = get_official_assets(spec["assets_dir"], None, False, include_weights=False, allow_download=False)
         self.src = load_source(source)
         self.model = make_random_backbone(self.src, self.device)
         chosen = load_selected(self.model, spec["checkpoint"])
         self.torch = torch
         self.info = {
-            "approach": "gaitgraph2", "network": "resgcn-n51-r4",
-            "embedding_dim": 384 if self.tta else 128, "sequence_length": self.sequence_length,
+            "approach": "gaitgraph2",
+            "network": "resgcn-n51-r4",
+            "embedding_dim": 384 if self.tta else 128,
+            "sequence_length": self.sequence_length,
             "test_time_augmentation": "original, reversed and left/right swapped, concatenated" if self.tta else "none",
-            "normalization": "l2", "distance": "euclidean",
+            "normalization": "l2",
+            "distance": "euclidean",
             "checkpoint_epoch": chosen["next_epoch"] - 1 if "next_epoch" in chosen else None,
             "training_mode": (chosen.get("config") or {}).get("mode"),
-            "checkpoint_sha256": _sha256(spec["checkpoint"]), "device": str(self.device),
+            "checkpoint_sha256": _sha256(spec["checkpoint"]),
+            "device": str(self.device),
         }
 
     def embed(self, skeletons: Sequence[np.ndarray]) -> np.ndarray:

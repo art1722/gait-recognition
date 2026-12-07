@@ -24,6 +24,8 @@ def wrapper_path(stem):
 
 def rel(path):
     return path.relative_to(ROOT).as_posix()
+
+
 REFERENCE = "gg2_dev200_aug_spatial10"
 FINAL_REFERENCE = "gg2_final200_aug_spatial10_full"
 LOCATION_FIELDS = {"run_name", "workspace"}
@@ -86,9 +88,17 @@ def test_training_fingerprints_are_distinct():
 
     def fingerprint(stem):
         cfg = load_config(config_path(stem))
-        return training_fingerprint(build_base_config(cfg, ["001", "002"], ["060", "061"],
-                                                      {"data_sha256": "t"}, {"data_sha256": "v"}, 244,
-                                                      {"missing_clips": []}))
+        return training_fingerprint(
+            build_base_config(
+                cfg,
+                ["001", "002"],
+                ["060", "061"],
+                {"data_sha256": "t"},
+                {"data_sha256": "v"},
+                244,
+                {"missing_clips": []},
+            )
+        )
 
     prints = {stem: fingerprint(stem) for stem in [REFERENCE, FINAL_REFERENCE, *NEW]}
     assert len(set(prints.values())) == len(prints)

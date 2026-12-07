@@ -7,10 +7,26 @@ import pytest
 from gaitrec.gaitgraph2.config import GG2Config, load_config, parse_override
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPERIMENT_FIELDS = ["stage", "mode", "run_name", "model_variants", "initialization", "trainable_scope",
-                     "last_backbone_blocks", "adabn_scope", "epochs", "final_selected_epoch",
-                     "run_official_casia_b", "resume", "learning_rate", "identities_per_batch",
-                     "clips_per_id", "augmented_views", "seed", "temperature"]
+EXPERIMENT_FIELDS = [
+    "stage",
+    "mode",
+    "run_name",
+    "model_variants",
+    "initialization",
+    "trainable_scope",
+    "last_backbone_blocks",
+    "adabn_scope",
+    "epochs",
+    "final_selected_epoch",
+    "run_official_casia_b",
+    "resume",
+    "learning_rate",
+    "identities_per_batch",
+    "clips_per_id",
+    "augmented_views",
+    "seed",
+    "temperature",
+]
 
 
 def test_defaults_match_v3_dev_notebook():
@@ -44,9 +60,9 @@ def test_overrides_and_errors():
     with pytest.raises(KeyError):
         parse_override("epoch=2")
     with pytest.raises(ValueError):
-        load_config(None, {"run_official_casia_b": True})          # dev mode
+        load_config(None, {"run_official_casia_b": True})  # dev mode
     with pytest.raises(ValueError):
-        load_config(None, {"final_selected_epoch": 61})            # > epochs
+        load_config(None, {"final_selected_epoch": 61})  # > epochs
     with pytest.raises(ValueError):
         load_config(None, {"adabn_scope": "late"})
     with pytest.raises(ValueError):
