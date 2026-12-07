@@ -36,8 +36,9 @@ class SpatialAugmentations:
         if joint:
             self.transforms.append(src.Aug.JointNoise(joint))
         if point or confidence:
-            self.transforms.append(src.Aug.PointNoise(point) if point == confidence
-                                   else SeparatedPointNoise(point, confidence))
+            self.transforms.append(
+                src.Aug.PointNoise(point) if point == confidence else SeparatedPointNoise(point, confidence)
+            )
         if any(move):
             self.transforms.append(src.Aug.RandomMove(tuple(move)))
 

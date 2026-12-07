@@ -1,6 +1,7 @@
 """Construct the original ResGCN and SupCon using explicit upstream components."""
 
 from __future__ import annotations
+
 import torch
 
 
@@ -28,9 +29,7 @@ def read_checkpoint(path, *, device):
     """
     checkpoint = torch.load(path, map_location=device, weights_only=True)
     if not isinstance(checkpoint, dict) or "model_state_dict" not in checkpoint:
-        raise ValueError(
-            "Expected a version-08 checkpoint dictionary with model_state_dict"
-        )
+        raise ValueError("Expected a version-08 checkpoint dictionary with model_state_dict")
     return checkpoint
 
 
@@ -52,7 +51,5 @@ def validate_checkpoint_config(checkpoint, cfg):
             if field.endswith("_subjects"):
                 actual = list(actual)
             if actual != value:
-                raise ValueError(
-                    f"Checkpoint/config mismatch for {field}: saved={actual!r}, requested={value!r}"
-                )
+                raise ValueError(f"Checkpoint/config mismatch for {field}: saved={actual!r}, requested={value!r}")
     return missing

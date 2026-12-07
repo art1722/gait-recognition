@@ -5,16 +5,19 @@ Checkpoints preserve legacy fields and are for evaluation, not exact resumption.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass
-from pathlib import Path
-from functools import partial
+
 import random
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+
 import numpy as np
 import torch
 from tqdm.auto import tqdm
+
 from .evaluate import (
-    compute_comparable_supcon_loss,
     collect_eval_embeddings,
+    compute_comparable_supcon_loss,
     evaluate_casia_b_rank1,
     train_subset_rank1,
 )
@@ -62,9 +65,7 @@ def checkpoint_payload(
     }
 
 
-def save_checkpoint(
-    path, *, cfg, model, epoch, phase_name, phase_epoch, metrics, optimizer
-):
+def save_checkpoint(path, *, cfg, model, epoch, phase_name, phase_epoch, metrics, optimizer):
     """Atomically replace a completed checkpoint; preserve version-08 payload."""
     path = Path(path)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -111,9 +112,7 @@ def run_training_phase(
         return global_epoch_start, history, best_state
 
     steps_this_epoch = (
-        len(train_loader)
-        if cfg.max_batches_per_epoch is None
-        else min(len(train_loader), cfg.max_batches_per_epoch)
+        len(train_loader) if cfg.max_batches_per_epoch is None else min(len(train_loader), cfg.max_batches_per_epoch)
     )
 
     scheduler = torch.optim.lr_scheduler.OneCycleLR(
@@ -150,10 +149,7 @@ def run_training_phase(
         )
 
         for batch_index, ((view1, view2), labels) in enumerate(progress, start=1):
-            if (
-                cfg.max_batches_per_epoch is not None
-                and batch_index > cfg.max_batches_per_epoch
-            ):
+            if cfg.max_batches_per_epoch is not None and batch_index > cfg.max_batches_per_epoch:
                 break
 
             view1 = view1.to(DEVICE, non_blocking=True)
@@ -205,15 +201,11 @@ def run_training_phase(
                 nearest_indices = distances.argmin(dim=1)
                 predicted_labels = retrieval_labels[nearest_indices]
 
-                retrieval_correct += (
-                    ((predicted_labels == retrieval_labels) & valid).sum().item()
-                )
+                retrieval_correct += ((predicted_labels == retrieval_labels) & valid).sum().item()
                 retrieval_total += valid.sum().item()
 
             if not torch.isfinite(loss):
-                raise FloatingPointError(
-                    f"Non-finite optimization loss at epoch {global_epoch}"
-                )
+                raise FloatingPointError(f"Non-finite optimization loss at epoch {global_epoch}")
             scaler.scale(loss).backward()
 
             scale_before = scaler.get_scale()
@@ -222,22 +214,14 @@ def run_training_phase(
 
             optimizer_step_skipped = scaler.get_scale() < scale_before
             if optimizer_step_skipped:
-                print(
-                    f"[AMP] Skipped optimizer update at epoch "
-                    f"{global_epoch}, batch {batch_index}; "
-                    "scheduler held."
-                )
+                print(f"[AMP] Skipped optimizer update at epoch {global_epoch}, batch {batch_index}; scheduler held.")
             else:
                 scheduler.step()
 
             total_loss += loss.item() * batch_size
             total_samples += batch_size
 
-            running_retrieval_accuracy = (
-                retrieval_correct / retrieval_total
-                if retrieval_total > 0
-                else float("nan")
-            )
+            running_retrieval_accuracy = retrieval_correct / retrieval_total if retrieval_total > 0 else float("nan")
 
             progress.set_postfix(
                 train_loss=f"{total_loss / total_samples:.4f}",
@@ -249,9 +233,7 @@ def run_training_phase(
             raise RuntimeError("Training epoch processed zero samples.")
 
         train_loss = total_loss / total_samples
-        train_retrieval_accuracy = (
-            retrieval_correct / retrieval_total if retrieval_total > 0 else float("nan")
-        )
+        train_retrieval_accuracy = retrieval_correct / retrieval_total if retrieval_total > 0 else float("nan")
 
         # ----------------------------
         # Validation after every epoch
@@ -275,9 +257,7 @@ def run_training_phase(
                 val_rank1_loader,
                 desc="Validation Rank-1 embeddings",
             )
-            val_result = evaluate_casia_b_rank1(
-                val_embeddings, collect_predictions=False
-            )
+            val_result = evaluate_casia_b_rank1(val_embeddings, collect_predictions=False)
             val_rank1_means = val_result["rank1_means"]
             val_rank1_macro_mean = val_result["rank1_macro_mean"]
 
@@ -377,10 +357,7 @@ def run_training_phase(
             f"lr={learning_rate:.3e}"
         )
         if cfg.run_until_epoch is not None and global_epoch >= cfg.run_until_epoch:
-            print(
-                f"[INFO] Reached selected stopping epoch "
-                f"{cfg.run_until_epoch}; stopping training."
-            )
+            print(f"[INFO] Reached selected stopping epoch {cfg.run_until_epoch}; stopping training.")
             break
 
     return global_epoch, history, best_state
@@ -492,11 +469,7 @@ def train_cycles(runtime):
         best_state,
     )
 
-    phase1_metrics = {
-        key: value
-        for key, value in history[-1].items()
-        if key not in {"phase", "phase_epoch"}
-    }
+    phase1_metrics = {key: value for key, value in history[-1].items() if key not in {"phase", "phase_epoch"}}
     save_checkpoint(
         cfg.phase1_checkpoint,
         epoch=global_epoch,
@@ -510,9 +483,7 @@ def train_cycles(runtime):
     # ----------------------------
     # Cycle 2
     # ----------------------------
-    if cfg.phase2_epochs > 0 and (
-        cfg.run_until_epoch is None or global_epoch < cfg.run_until_epoch
-    ):
+    if cfg.phase2_epochs > 0 and (cfg.run_until_epoch is None or global_epoch < cfg.run_until_epoch):
         for param_group in optimizer.param_groups:
             param_group["lr"] = cfg.phase2_max_lr
 
@@ -615,16 +586,17 @@ def prepare_runtime(cfg, *, device, use_amp):
     Final-mode test files are indexed here but are only read in finish_training.
     """
     from torch.utils.data import DataLoader
-    from .external import load_gaitgraph
+
     from .constants import ALL_SEQUENCES, VIEWS
     from .data import (
-        build_samples,
-        CASIABGaitGraphTrainDataset,
         CASIABGaitGraphEvalDataset,
+        CASIABGaitGraphTrainDataset,
         FixedIdentityBalancedBatchSampler,
+        build_samples,
     )
-    from .transforms import make_train_transform, make_eval_transform
-    from .models import build_resgcn, build_criterion
+    from .external import load_gaitgraph
+    from .models import build_criterion, build_resgcn
+    from .transforms import make_eval_transform, make_train_transform
 
     upstream = load_gaitgraph(cfg.gaitgraph_repo)
     random.seed(cfg.seed)
@@ -632,20 +604,14 @@ def prepare_runtime(cfg, *, device, use_amp):
     torch.manual_seed(cfg.seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(cfg.seed)
-    train_samples, train_missing = build_samples(
-        cfg.data_root, cfg.train_subjects, ALL_SEQUENCES, VIEWS
-    )
-    eval_samples, eval_missing = build_samples(
-        cfg.data_root, cfg.eval_subjects, ALL_SEQUENCES, VIEWS
-    )
+    train_samples, train_missing = build_samples(cfg.data_root, cfg.train_subjects, ALL_SEQUENCES, VIEWS)
+    eval_samples, eval_missing = build_samples(cfg.data_root, cfg.eval_subjects, ALL_SEQUENCES, VIEWS)
     if not train_samples or not eval_samples:
         raise ValueError("Both training and evaluation splits need available clips")
     graph = upstream.Graph("coco")
     train_transform = make_train_transform(cfg, upstream, graph)
     eval_transform = make_eval_transform(cfg, upstream, graph)
-    train_dataset = CASIABGaitGraphTrainDataset(
-        train_samples, train_transform, cfg.train_subjects
-    )
+    train_dataset = CASIABGaitGraphTrainDataset(train_samples, train_transform, cfg.train_subjects)
     train_eval_dataset = CASIABGaitGraphEvalDataset(train_samples, eval_transform)
     eval_dataset = CASIABGaitGraphEvalDataset(eval_samples, eval_transform)
     common = {"num_workers": cfg.num_workers, "pin_memory": device.type == "cuda"}
@@ -656,9 +622,7 @@ def prepare_runtime(cfg, *, device, use_amp):
         drop_last=False,
         **common,
     )
-    val_rank1_loader = DataLoader(
-        eval_dataset, batch_size=cfg.batch_size, shuffle=False, **common
-    )
+    val_rank1_loader = DataLoader(eval_dataset, batch_size=cfg.batch_size, shuffle=False, **common)
     subset = set(cfg.train_rank1_subset_subjects)
     subset_samples = [sample for sample in train_samples if sample["subject"] in subset]
     train_rank1_subset_loader = DataLoader(
@@ -681,9 +645,7 @@ def prepare_runtime(cfg, *, device, use_amp):
         cfg.loss_eval_num_batches,
         cfg.loss_eval_seed + 1,
     )
-    train_loss_loader = DataLoader(
-        train_eval_dataset, batch_sampler=train_sampler, **common
-    )
+    train_loss_loader = DataLoader(train_eval_dataset, batch_sampler=train_sampler, **common)
     val_loss_loader = DataLoader(eval_dataset, batch_sampler=eval_sampler, **common)
     # v08 L656 consumes augmentation randomness before model initialization.
     (example_views, _) = train_dataset[0]
@@ -721,8 +683,8 @@ def prepare_runtime(cfg, *, device, use_amp):
 def finish_training(runtime, training, *, plots=True):
     """Select by dev policy (final forces final), then produce the end-of-run report."""
     from .models import read_checkpoint, validate_checkpoint_config
-    from .report import write_evaluation_report, write_training_metadata
     from .plots import plot_training_history
+    from .report import write_evaluation_report, write_training_metadata
 
     cfg = runtime.cfg
     plot_paths = plot_training_history(training["history"], cfg) if plots else []
@@ -736,18 +698,12 @@ def finish_training(runtime, training, *, plots=True):
     runtime.model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     selected_epoch = int(checkpoint["epoch"])
     # v08 L1665–1672: evaluation-side loss, then train-side loss, then full Rank-1.
-    eval_loss = runtime.loss(
-        runtime.val_loss_loader, f"Selected {cfg.eval_label} SupCon"
-    )
+    eval_loss = runtime.loss(runtime.val_loss_loader, f"Selected {cfg.eval_label} SupCon")
     train_loss = runtime.loss(runtime.train_loss_loader, "Selected train SupCon")
-    embeddings = runtime.embeddings(
-        runtime.val_rank1_loader, f"Selected {cfg.eval_label} Rank-1"
-    )
+    embeddings = runtime.embeddings(runtime.val_rank1_loader, f"Selected {cfg.eval_label} Rank-1")
     result = evaluate_casia_b_rank1(embeddings, collect_predictions=True)
     if not np.isfinite(result["rank1_by_view"]).all():
-        raise ValueError(
-            "Incomplete condition/view coverage; final Rank-1 report cannot be complete"
-        )
+        raise ValueError("Incomplete condition/view coverage; final Rank-1 report cannot be complete")
     metadata = write_training_metadata(
         runtime,
         training,
@@ -758,9 +714,7 @@ def finish_training(runtime, training, *, plots=True):
         result=result,
         plot_paths=plot_paths,
     )
-    csv_path = write_evaluation_report(
-        result, cfg, epoch=selected_epoch, metadata=metadata, plots=plots
-    )
+    csv_path = write_evaluation_report(result, cfg, epoch=selected_epoch, metadata=metadata, plots=plots)
     print(
         f"Selected epoch {selected_epoch}; {cfg.eval_label} NM/BG/CL = "
         f"{result['rank1_means'] * 100}; macro={result['rank1_macro_mean'] * 100:.2f}%"

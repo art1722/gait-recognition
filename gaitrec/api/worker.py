@@ -43,8 +43,9 @@ class ModelWorker:
     def __init__(self, spec, device: str, threads: int):
         context = mp.get_context("spawn")
         self._conn, child = context.Pipe()
-        self._process = context.Process(target=_serve, daemon=True,
-                                        args=(child, spec.approach, spec.worker_args(), device, threads))
+        self._process = context.Process(
+            target=_serve, daemon=True, args=(child, spec.approach, spec.worker_args(), device, threads)
+        )
         self._lock = threading.Lock()
         self._process.start()
         child.close()

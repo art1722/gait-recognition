@@ -18,6 +18,7 @@ def require_restricted_loader():
 
 def checked_swa_getattr(obj, name):
     from torch.optim.swa_utils import SWALR
+
     if obj is SWALR and name in {"_cosine_anneal", "_linear_anneal"}:
         return getattr(obj, name)
     raise ValueError("Unexpected serialized scheduler attribute")
@@ -25,6 +26,7 @@ def checked_swa_getattr(obj, name):
 
 def load_pretrained(src, checkpoint_root, variant, device):
     from torch.optim.swa_utils import SWALR
+
     relative, expected = CHECKPOINTS[variant]
     path = Path(checkpoint_root) / relative
     if sha256_file(path) != expected:
@@ -33,7 +35,7 @@ def load_pretrained(src, checkpoint_root, variant, device):
     allowed = {"builtins.getattr", "torch.optim.swa_utils.SWALR"}
     found = set(torch.serialization.get_unsafe_globals_in_checkpoint(path))
     if not found.issubset(allowed):
-        raise RuntimeError(f"Unexpected checkpoint serialization types: {found-allowed}")
+        raise RuntimeError(f"Unexpected checkpoint serialization types: {found - allowed}")
     with torch.serialization.safe_globals([(checked_swa_getattr, "builtins.getattr"), SWALR]):
         checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     h = checkpoint["hyper_parameters"]
@@ -41,22 +43,41 @@ def load_pretrained(src, checkpoint_root, variant, device):
     if any(h[k] != v for k, v in expected_h.items()):
         raise RuntimeError("Unexpected checkpoint architecture metadata")
     graph = src.Graph("oumvlp")
-    model = src.create_resgcn(h["backend_name"], A=torch.tensor(graph.A, dtype=torch.float32),
-                              num_input=3, num_channel=5, num_class=128, parts=graph.parts)
+    model = src.create_resgcn(
+        h["backend_name"],
+        A=torch.tensor(graph.A, dtype=torch.float32),
+        num_input=3,
+        num_channel=5,
+        num_class=128,
+        parts=graph.parts,
+    )
     state = {k.removeprefix("backbone."): v for k, v in checkpoint["state_dict"].items()}
     loaded = model.load_state_dict(state, strict=True)
     model.requires_grad_(False).to(device).eval()
-    provenance = {"variant": variant, "checkpoint_file": relative, "sha256": expected,
-                  "stored_epoch": checkpoint["epoch"], "lightning_version": checkpoint["pytorch-lightning_version"],
-                  "strict_load": str(loaded), "state_tensors": len(state),
-                  "parameters": sum(p.numel() for p in model.parameters()), "hyper_parameters": dict(h)}
+    provenance = {
+        "variant": variant,
+        "checkpoint_file": relative,
+        "sha256": expected,
+        "stored_epoch": checkpoint["epoch"],
+        "lightning_version": checkpoint["pytorch-lightning_version"],
+        "strict_load": str(loaded),
+        "state_tensors": len(state),
+        "parameters": sum(p.numel() for p in model.parameters()),
+        "hyper_parameters": dict(h),
+    }
     return model, provenance
 
 
 def make_random_backbone(src, device):
     graph = src.Graph("oumvlp")
-    return src.create_resgcn("resgcn-n51-r4", A=torch.tensor(graph.A, dtype=torch.float32),
-                             num_input=3, num_channel=5, num_class=128, parts=graph.parts).to(device)
+    return src.create_resgcn(
+        "resgcn-n51-r4",
+        A=torch.tensor(graph.A, dtype=torch.float32),
+        num_input=3,
+        num_channel=5,
+        num_class=128,
+        parts=graph.parts,
+    ).to(device)
 
 
 def load_selected(model, checkpoint_path):
@@ -83,18 +104,29 @@ def load_official_casia_b_checkpoint(src, assets_dir, device):
     # which strictly matches every saved tensor in this exact checkpoint.
     effective_backend = "resgcn-n21-r8"
     graph = src.Graph("coco")
-    model = src.create_resgcn(effective_backend, A=torch.tensor(graph.A, dtype=torch.float32),
-                              num_input=3, num_channel=5, num_class=128, parts=graph.parts)
+    model = src.create_resgcn(
+        effective_backend,
+        A=torch.tensor(graph.A, dtype=torch.float32),
+        num_input=3,
+        num_channel=5,
+        num_class=128,
+        parts=graph.parts,
+    )
     state = {key.removeprefix("backbone."): value for key, value in checkpoint["state_dict"].items()}
     loaded = model.load_state_dict(state, strict=True)
     model.requires_grad_(False).to(device).eval()
     provenance = {
-        "variant": CASIA_B_LABEL, "checkpoint_file": CASIA_B_CHECKPOINT_RELATIVE,
-        "sha256": CASIA_B_CHECKPOINT_SHA256, "stored_epoch": checkpoint["epoch"],
+        "variant": CASIA_B_LABEL,
+        "checkpoint_file": CASIA_B_CHECKPOINT_RELATIVE,
+        "sha256": CASIA_B_CHECKPOINT_SHA256,
+        "stored_epoch": checkpoint["epoch"],
         "lightning_version": checkpoint["pytorch-lightning_version"],
-        "strict_load": str(loaded), "state_tensors": len(state),
+        "strict_load": str(loaded),
+        "state_tensors": len(state),
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
-        "hyper_parameters": dict(h), "recorded_backend": h["backend_name"],
-        "effective_backend": effective_backend, "source_release_sha256": RELEASE_SHA,
+        "hyper_parameters": dict(h),
+        "recorded_backend": h["backend_name"],
+        "effective_backend": effective_backend,
+        "source_release_sha256": RELEASE_SHA,
     }
     return model, provenance

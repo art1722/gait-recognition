@@ -58,12 +58,22 @@ class FakeWorker:
 @pytest.fixture
 def settings_file(tmp_path):
     write_split(tmp_path / "data")
-    values = {"data_root": str(tmp_path / "data"), "split": "dev", "cache_dir": str(tmp_path / "cache"),
-              "device": "cpu", "max_frames": 500,
-              "models": {"gaitgraph1": {"approach": "gaitgraph1", "checkpoint": "x.pth",
-                                        "config": "configs/gaitgraph1/smoke.yaml", "split": "dev"},
-                         "gaitgraph2": {"approach": "gaitgraph2", "checkpoint": "x.pt",
-                                        "assets_dir": "external/gaitgraph2_v0.1"}}}
+    values = {
+        "data_root": str(tmp_path / "data"),
+        "split": "dev",
+        "cache_dir": str(tmp_path / "cache"),
+        "device": "cpu",
+        "max_frames": 500,
+        "models": {
+            "gaitgraph1": {
+                "approach": "gaitgraph1",
+                "checkpoint": "x.pth",
+                "config": "configs/gaitgraph1/smoke.yaml",
+                "split": "dev",
+            },
+            "gaitgraph2": {"approach": "gaitgraph2", "checkpoint": "x.pt", "assets_dir": "external/gaitgraph2_v0.1"},
+        },
+    }
     path = tmp_path / "api.yaml"
     path.write_text(yaml.safe_dump(values))
     return path
@@ -145,8 +155,9 @@ def test_unknown_or_unsafe_clip_ids(service, bad):
         service.identify("gaitgraph2", bad)
 
 
-@pytest.mark.parametrize("bad", [np.zeros((10, 18, 3)), np.zeros((0, 17, 3)), np.zeros((501, 17, 3)),
-                                 np.full((10, 17, 3), np.nan)])
+@pytest.mark.parametrize(
+    "bad", [np.zeros((10, 18, 3)), np.zeros((0, 17, 3)), np.zeros((501, 17, 3)), np.full((10, 17, 3), np.nan)]
+)
 def test_upload_validation(service, bad):
     with pytest.raises(ValueError):
         service.embed("gaitgraph2", skeleton=bad.tolist())
@@ -187,8 +198,9 @@ def test_http_endpoints(service):
     assert len(client.get(f"{base}/clips", params={"role": "probe", "subject": "061"}).json()["clips"]) == 22
     assert client.get(f"{base}/clips/061/nm-05/090").json()["shape"][1:] == [17, 3]
     assert client.get(f"{base}/clips/001/nm-05/090").status_code == 404
-    body = client.post(f"{base}/models/gaitgraph2/identifications",
-                       json={"clip_id": "061/nm-05/090", "top_k": 2}).json()
+    body = client.post(
+        f"{base}/models/gaitgraph2/identifications", json={"clip_id": "061/nm-05/090", "top_k": 2}
+    ).json()
     assert body["correct"] and len(body["matches"]) == 2
     embedding = client.post(f"{base}/models/gaitgraph1/embeddings", json={"clip_id": "061/nm-05/090"}).json()
     assert embedding["dimension"] == 2

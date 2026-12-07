@@ -1,6 +1,7 @@
 """Training-history plots extracted from version 08, lines 1487–1627."""
 
 from __future__ import annotations
+
 import numpy as np
 
 
@@ -10,9 +11,7 @@ def plot_training_history(history, cfg):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    train_range = (
-        f"{cfg.train_rank1_subset_subjects[0]}-{cfg.train_rank1_subset_subjects[-1]}"
-    )
+    train_range = f"{cfg.train_rank1_subset_subjects[0]}-{cfg.train_rank1_subset_subjects[-1]}"
     eval_range = f"{cfg.eval_subjects[0]}-{cfg.eval_subjects[-1]}"
 
     def history_float(key: str):
@@ -27,8 +26,6 @@ def plot_training_history(history, cfg):
     val_bg = history_float("val_bg_rank1_percent")
     val_cl = history_float("val_cl_rank1_percent")
     val_mean = history_float("val_mean_rank1_percent")
-    train_sub_nm = history_float("train_subset_nm_rank1_percent")
-    train_sub_bg = history_float("train_subset_bg_rank1_percent")
     train_sub_cl = history_float("train_subset_cl_rank1_percent")
     train_sub_mean = history_float("train_subset_mean_rank1_percent")
 
@@ -37,12 +34,8 @@ def plot_training_history(history, cfg):
     train_val_rank1_path = None
     if cfg.per_epoch_eval:
         fig = plt.figure(figsize=(9, 5.5))
-        plt.plot(
-            epochs, train_sub_mean, label=f"Train Rank-1 mean (subjects {train_range})"
-        )
-        plt.plot(
-            epochs, val_mean, label=f"Validation Rank-1 mean (subjects {eval_range})"
-        )
+        plt.plot(epochs, train_sub_mean, label=f"Train Rank-1 mean (subjects {train_range})")
+        plt.plot(epochs, val_mean, label=f"Validation Rank-1 mean (subjects {eval_range})")
         plt.plot(epochs, train_sub_cl, linestyle=":", label="Train Rank-1 CL")
         plt.plot(epochs, val_cl, linestyle=":", label="Validation Rank-1 CL")
         plt.plot(
@@ -52,14 +45,10 @@ def plot_training_history(history, cfg):
             label="In-batch train retrieval accuracy (different metric)",
         )
         if cfg.phase2_epochs > 0:
-            plt.axvline(
-                cfg.phase1_epochs, linestyle="--", color="gray", label="Phase boundary"
-            )
+            plt.axvline(cfg.phase1_epochs, linestyle="--", color="gray", label="Phase boundary")
         plt.xlabel("Epoch")
         plt.ylabel("Rank-1 (%)")
-        plt.title(
-            f"Train vs validation Rank-1 — same gallery/probe protocol — {cfg.experiment}"
-        )
+        plt.title(f"Train vs validation Rank-1 — same gallery/probe protocol — {cfg.experiment}")
         plt.legend()
         plt.tight_layout()
         train_val_rank1_path = cfg.output_dir / "train_vs_validation_rank1_by_epoch.png"
@@ -90,9 +79,7 @@ def plot_training_history(history, cfg):
     # Keep the stochastic optimization loss separate so it is not mistaken for the
     # directly comparable training-evaluation loss above.
     fig = plt.figure(figsize=(9, 5.5))
-    plt.plot(
-        epochs, train_optimization_losses, label="Training optimization SupCon loss"
-    )
+    plt.plot(epochs, train_optimization_losses, label="Training optimization SupCon loss")
     if cfg.phase2_epochs > 0:
         plt.axvline(cfg.phase1_epochs, linestyle="--", label="Phase boundary")
     plt.xlabel("Epoch")
@@ -119,17 +106,11 @@ def plot_training_history(history, cfg):
         label="Train optimization loss (stochastic, model.train())",
         alpha=0.6,
     )
-    plt.plot(
-        epochs, train_eval_losses, label="Train eval loss (fixed P x K, model.eval())"
-    )
+    plt.plot(epochs, train_eval_losses, label="Train eval loss (fixed P x K, model.eval())")
     if cfg.per_epoch_eval:
-        plt.plot(
-            epochs, val_losses, label="Validation eval loss (fixed P x K, model.eval())"
-        )
+        plt.plot(epochs, val_losses, label="Validation eval loss (fixed P x K, model.eval())")
     if cfg.phase2_epochs > 0:
-        plt.axvline(
-            cfg.phase1_epochs, linestyle="--", color="gray", label="Phase boundary"
-        )
+        plt.axvline(cfg.phase1_epochs, linestyle="--", color="gray", label="Phase boundary")
     plt.xlabel("Epoch")
     plt.ylabel("Supervised contrastive loss")
     plt.title(f"GaitGraph SupCon losses — one axis — {cfg.experiment} ({cfg.split})")

@@ -1,9 +1,10 @@
 """Create explicitly SYNTHETIC skeletons for plumbing checks, never benchmark scores."""
 
-from pathlib import Path
 import argparse
 import json
 import pickle
+from pathlib import Path
+
 import numpy as np
 
 
@@ -27,17 +28,9 @@ def main(argv=None):
             for angle in range(0, 181, 18):
                 length = 37 + count % 37
                 skeleton = np.empty((length, 17, 3), dtype=np.float32)
-                skeleton[:, :, :2] = identity + rng.normal(
-                    0, 0.02, size=(length, 17, 2)
-                )
+                skeleton[:, :, :2] = identity + rng.normal(0, 0.02, size=(length, 17, 2))
                 skeleton[:, :, 2] = rng.uniform(0.8, 1.0, size=(length, 17))
-                path = (
-                    args.output_dir
-                    / f"{subject:03d}"
-                    / sequence
-                    / f"{angle:03d}"
-                    / f"{angle:03d}.pkl"
-                )
+                path = args.output_dir / f"{subject:03d}" / sequence / f"{angle:03d}" / f"{angle:03d}.pkl"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("wb") as stream:
                     pickle.dump(skeleton, stream)
@@ -53,9 +46,7 @@ def main(argv=None):
             stream,
             indent=2,
         )
-    print(
-        f"Created {count} SYNTHETIC clips in {args.output_dir}. Missing-file warnings are expected."
-    )
+    print(f"Created {count} SYNTHETIC clips in {args.output_dir}. Missing-file warnings are expected.")
 
 
 if __name__ == "__main__":

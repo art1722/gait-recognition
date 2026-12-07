@@ -1,7 +1,5 @@
 """CPU tests for training policy, checkpoints, and direct version-08 parity."""
 
-from pathlib import Path
-from functools import partial
 import ast
 import contextlib
 import copy
@@ -9,24 +7,25 @@ import io
 import math
 import tempfile
 import unittest
+from functools import partial
+from pathlib import Path
+
 import numpy as np
 import torch
 from tqdm.auto import tqdm
+
 from gaitrec.gaitgraph1.config import load_config
 from gaitrec.gaitgraph1.models import read_checkpoint
 from gaitrec.gaitgraph1.report import write_training_history
 from gaitrec.gaitgraph1.train import (
     TrainingRuntime,
-    run_training_phase,
-    train_cycles,
     finish_training,
     run_experiment,
+    run_training_phase,
+    train_cycles,
 )
 
-LEGACY = (
-    Path(__file__).resolve().parents[2]
-    / "legacy/08_2_FINAL_casia_b_gaitgraph_dev_or_final.py"
-)
+LEGACY = Path(__file__).resolve().parents[2] / "legacy/08_2_FINAL_casia_b_gaitgraph_dev_or_final.py"
 
 
 class TinyModel(torch.nn.Module):
@@ -44,15 +43,11 @@ class PairLoss(torch.nn.Module):
         z = features.mean(dim=1)
         distances = torch.cdist(z, z).square()
         target = (labels[:, None] != labels[None, :]).float()
-        return (distances - target).square().mean() + (
-            features[:, 0] - features[:, 1]
-        ).square().mean()
+        return (distances - target).square().mean() + (features[:, 0] - features[:, 1]).square().mean()
 
 
 def runtime_at(folder, split="dev", **overrides):
-    cfg = load_config(
-        environ={}, split=split, experiment="mock_2_0", output_dir=folder, **overrides
-    )
+    cfg = load_config(environ={}, split=split, experiment="mock_2_0", output_dir=folder, **overrides)
     cfg.output_dir.mkdir(parents=True)
     torch.manual_seed(17)
     model = TinyModel()
@@ -85,11 +80,7 @@ def runtime_at(folder, split="dev", **overrides):
 
     def loss(loader, desc):
         runtime.events.append(("loss", loader, cfg.final_checkpoint.exists()))
-        if (
-            split == "final"
-            and loader == "eval-loss"
-            and not cfg.final_checkpoint.exists()
-        ):
+        if split == "final" and loader == "eval-loss" and not cfg.final_checkpoint.exists():
             raise AssertionError("Test data used before the final checkpoint")
         return 0.5 if loader == "train-loss" else 0.7
 
@@ -127,31 +118,15 @@ class TrainingTests(unittest.TestCase):
             result = train_cycles(runtime)
             self.assertEqual([row["epoch"] for row in result["history"]], [0, 1, 2])
             self.assertTrue(all(event[1] == "train-loss" for event in runtime.events))
-            self.assertTrue(
-                all(
-                    math.isnan(float(row["val_supcon_loss"]))
-                    for row in result["history"]
-                )
-            )
+            self.assertTrue(all(math.isnan(float(row["val_supcon_loss"])) for row in result["history"]))
             self.assertFalse(runtime.cfg.best_val_loss_checkpoint.exists())
             self.assertFalse(runtime.cfg.best_val_rank1_checkpoint.exists())
-            checkpoint = read_checkpoint(
-                runtime.cfg.final_checkpoint, device=runtime.device
-            )
+            checkpoint = read_checkpoint(runtime.cfg.final_checkpoint, device=runtime.device)
             self.assertEqual(checkpoint["epoch"], 2)
-            self.assertEqual(
-                checkpoint["train_subjects"], list(runtime.cfg.train_subjects)
-            )
-            self.assertEqual(
-                checkpoint["validation_subjects"], list(runtime.cfg.eval_subjects)
-            )
+            self.assertEqual(checkpoint["train_subjects"], list(runtime.cfg.train_subjects))
+            self.assertEqual(checkpoint["validation_subjects"], list(runtime.cfg.eval_subjects))
             self.assertTrue(checkpoint["optimizer_state_dict"]["state"])
-            self.assertTrue(
-                any(
-                    not torch.equal(initial[k], v)
-                    for k, v in checkpoint["model_state_dict"].items()
-                )
-            )
+            self.assertTrue(any(not torch.equal(initial[k], v) for k, v in checkpoint["model_state_dict"].items()))
             self.assertEqual(list(runtime.cfg.output_dir.glob("*.tmp")), [])
             final = finish_training(runtime, result, plots=False)
             self.assertEqual(final["selected_epoch"], 2)
@@ -168,15 +143,11 @@ class TrainingTests(unittest.TestCase):
             self.assertEqual(result["best_state"]["val_loss_epoch"], 1)
             self.assertEqual(result["best_state"]["val_rank1_epoch"], 1)
             self.assertEqual(
-                read_checkpoint(
-                    runtime.cfg.best_val_rank1_checkpoint, device=runtime.device
-                )["epoch"],
+                read_checkpoint(runtime.cfg.best_val_rank1_checkpoint, device=runtime.device)["epoch"],
                 1,
             )
             self.assertEqual(
-                read_checkpoint(runtime.cfg.final_checkpoint, device=runtime.device)[
-                    "epoch"
-                ],
+                read_checkpoint(runtime.cfg.final_checkpoint, device=runtime.device)["epoch"],
                 2,
             )
             final = finish_training(runtime, result, plots=False)
@@ -211,15 +182,11 @@ class TrainingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_experiment(cfg, device=torch.device("cpu"), use_amp=False)
 
-    @unittest.skipUnless(
-        LEGACY.is_file(), "Original version-08 file is needed for source parity"
-    )
+    @unittest.skipUnless(LEGACY.is_file(), "Original version-08 file is needed for source parity")
     def test_phase_updates_and_cycle_transition_equal_version08(self):
         self.compare_legacy(stop=None, phases=(3, 2))
 
-    @unittest.skipUnless(
-        LEGACY.is_file(), "Original version-08 file is needed for source parity"
-    )
+    @unittest.skipUnless(LEGACY.is_file(), "Original version-08 file is needed for source parity")
     def test_stopping_keeps_full_scheduler_horizon_equal_version08(self):
         self.compare_legacy(stop=1, phases=(100,))
 
@@ -230,11 +197,7 @@ class TrainingTests(unittest.TestCase):
             # Both operate on the same initial weights and precomputed augmented batches.
             old.model.load_state_dict(new.model.state_dict())
             tree = ast.parse(LEGACY.read_text(encoding="utf-8"))
-            node = next(
-                n
-                for n in tree.body
-                if isinstance(n, ast.FunctionDef) and n.name == "run_training_phase"
-            )
+            node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_training_phase")
             cfg = old.cfg
             ns = {
                 "torch": torch,
@@ -255,9 +218,7 @@ class TrainingTests(unittest.TestCase):
                 "collect_eval_embeddings": old.embeddings,
                 "train_subset_rank1": old.train_rank1,
                 "save_checkpoint": old.save,
-                "write_training_history": partial(
-                    write_training_history, path=cfg.training_history_path
-                ),
+                "write_training_history": partial(write_training_history, path=cfg.training_history_path),
                 "BEST_VAL_LOSS_CHECKPOINT": cfg.best_val_loss_checkpoint,
                 "BEST_VAL_RANK1_CHECKPOINT": cfg.best_val_rank1_checkpoint,
             }
@@ -268,10 +229,7 @@ class TrainingTests(unittest.TestCase):
                 compile(ast.Module(body=[node], type_ignores=[]), str(LEGACY), "exec"),
                 ns,
             )
-            opts = [
-                torch.optim.Adam(r.model.parameters(), lr=0.01, weight_decay=1e-5)
-                for r in (new, old)
-            ]
+            opts = [torch.optim.Adam(r.model.parameters(), lr=0.01, weight_decay=1e-5) for r in (new, old)]
             states = [
                 (
                     0,
@@ -291,25 +249,15 @@ class TrainingTests(unittest.TestCase):
                     for optimizer in opts:
                         for group in optimizer.param_groups:
                             group["lr"] = lr
-                states[0] = run_training_phase(
-                    f"cycle-{i + 1}", epochs, lr, opts[0], *states[0], runtime=new
-                )
-                states[1] = ns["run_training_phase"](
-                    f"cycle-{i + 1}", epochs, lr, opts[1], *states[1]
-                )
+                states[0] = run_training_phase(f"cycle-{i + 1}", epochs, lr, opts[0], *states[0], runtime=new)
+                states[1] = ns["run_training_phase"](f"cycle-{i + 1}", epochs, lr, opts[1], *states[1])
                 self.assertEqual(states[0], states[1])
-                self.assertEqual(
-                    opts[0].param_groups[0]["lr"], opts[1].param_groups[0]["lr"]
-                )
+                self.assertEqual(opts[0].param_groups[0]["lr"], opts[1].param_groups[0]["lr"])
                 for key, value in new.model.state_dict().items():
-                    torch.testing.assert_close(
-                        value, old.model.state_dict()[key], rtol=0, atol=0
-                    )
+                    torch.testing.assert_close(value, old.model.state_dict()[key], rtol=0, atol=0)
                 for p, q in zip(new.model.parameters(), old.model.parameters()):
                     for key in opts[0].state[p]:
-                        torch.testing.assert_close(
-                            opts[0].state[p][key], opts[1].state[q][key], rtol=0, atol=0
-                        )
+                        torch.testing.assert_close(opts[0].state[p][key], opts[1].state[q][key], rtol=0, atol=0)
             if stop:
                 self.assertEqual(states[0][0], 1)
                 self.assertEqual(len(states[0][1]), 1)

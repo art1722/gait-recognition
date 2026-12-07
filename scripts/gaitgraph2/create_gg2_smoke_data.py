@@ -26,8 +26,13 @@ def make(output_dir: Path, subjects=range(1, 125), seed=123, min_frames=40, max_
             for view in range(0, 181, 18):
                 length = int(rng.integers(min_frames, max_frames + 1))
                 t = np.arange(length)[:, None, None]
-                swing = 6 * np.sin(2 * np.pi * t / 25 + rng.uniform(0, 6.28)) * rng.uniform(.5, 1.5, (1, 17, 1))
-                xy = body + swing + rng.normal(0, 1.5, size=(length, 17, 2)) + np.array([3.0 * t[..., 0], 0 * t[..., 0]]).transpose(1, 2, 0)
+                swing = 6 * np.sin(2 * np.pi * t / 25 + rng.uniform(0, 6.28)) * rng.uniform(0.5, 1.5, (1, 17, 1))
+                xy = (
+                    body
+                    + swing
+                    + rng.normal(0, 1.5, size=(length, 17, 2))
+                    + np.array([3.0 * t[..., 0], 0 * t[..., 0]]).transpose(1, 2, 0)
+                )
                 skeleton = np.empty((length, 17, 3), dtype=np.float32)
                 skeleton[:, :, :2] = xy
                 skeleton[:, :, 2] = rng.uniform(0.6, 1.0, size=(length, 17))
@@ -36,9 +41,17 @@ def make(output_dir: Path, subjects=range(1, 125), seed=123, min_frames=40, max_
                 with path.open("wb") as stream:
                     pickle.dump(skeleton, stream)
                 count += 1
-    (output_dir.parent / "_SYNTHETIC.json").write_text(json.dumps(
-        {"synthetic": True, "seed": seed, "files": count,
-         "purpose": "GaitGraph2 plumbing checks only; not research results"}, indent=2))
+    (output_dir.parent / "_SYNTHETIC.json").write_text(
+        json.dumps(
+            {
+                "synthetic": True,
+                "seed": seed,
+                "files": count,
+                "purpose": "GaitGraph2 plumbing checks only; not research results",
+            },
+            indent=2,
+        )
+    )
     return count
 
 

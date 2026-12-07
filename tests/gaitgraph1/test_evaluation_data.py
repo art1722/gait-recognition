@@ -1,20 +1,22 @@
-import tempfile
-from pathlib import Path
 import pickle
+import tempfile
 import unittest
+from pathlib import Path
+
 import numpy as np
 import torch
+
+from gaitrec.gaitgraph1.config import load_config
 from gaitrec.gaitgraph1.data import (
-    load_raw_skeleton,
-    validate_skeleton,
-    build_samples,
     CASIABGaitGraphEvalDataset,
     CASIABGaitGraphTrainDataset,
+    build_samples,
+    load_raw_skeleton,
+    validate_skeleton,
 )
-from gaitrec.gaitgraph1.inference import embed, embed_batch
 from gaitrec.gaitgraph1.evaluate import collect_eval_embeddings
+from gaitrec.gaitgraph1.inference import embed, embed_batch
 from gaitrec.gaitgraph1.models import read_checkpoint, validate_checkpoint_config
-from gaitrec.gaitgraph1.config import load_config
 
 
 def simple_transform(data):
@@ -61,9 +63,7 @@ class DataInferenceTests(unittest.TestCase):
             clip, subject, condition, sequence, view = dataset[0]
             self.assertEqual(tuple(clip.shape), (1, 3, 60, 17))
             self.assertEqual((subject, condition, sequence, view), (75, 1, 2, 90))
-            train = CASIABGaitGraphTrainDataset(
-                samples, simple_transform, ["074", "075"]
-            )
+            train = CASIABGaitGraphTrainDataset(samples, simple_transform, ["074", "075"])
             views, label = train[0]
             self.assertEqual(label.item(), 1)
             self.assertEqual(len(views), 2)
@@ -71,9 +71,7 @@ class DataInferenceTests(unittest.TestCase):
     def test_shared_inference_and_reverse_axis(self):
         model = TimeSensitiveModel()
         device = torch.device("cpu")
-        data = np.arange(60, dtype=np.float32)[:, None, None] * np.ones(
-            (1, 17, 3), np.float32
-        )
+        data = np.arange(60, dtype=np.float32)[:, None, None] * np.ones((1, 17, 3), np.float32)
         original = embed(
             model,
             data,
@@ -83,9 +81,7 @@ class DataInferenceTests(unittest.TestCase):
             use_time_reverse=False,
         )
         np.testing.assert_array_equal(original, [0, 59, 29.5])
-        averaged = embed(
-            model, data, eval_transform=simple_transform, device=device, use_amp=False
-        )
+        averaged = embed(model, data, eval_transform=simple_transform, device=device, use_amp=False)
         np.testing.assert_array_equal(averaged, [29.5, 29.5, 29.5])
         clips = torch.stack([simple_transform(data), simple_transform(data)])
         batch = embed_batch(model, clips, device=device, use_amp=False)
@@ -99,9 +95,7 @@ class DataInferenceTests(unittest.TestCase):
                 torch.tensor([90, 90]),
             )
         ]
-        collected = collect_eval_embeddings(
-            loader, "test", model=model, device=device, use_amp=False
-        )
+        collected = collect_eval_embeddings(loader, "test", model=model, device=device, use_amp=False)
         np.testing.assert_array_equal(collected[(75, 0, 5, 90)], averaged)
         self.assertFalse(model.training)
 

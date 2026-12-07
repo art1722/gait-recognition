@@ -16,6 +16,7 @@ PROGRESS_BARS = True
 
 def progress(iterable, **kwargs):
     from tqdm.auto import tqdm
+
     return tqdm(iterable, disable=not PROGRESS_BARS, **kwargs)
 
 
@@ -37,6 +38,7 @@ def atomic_json(path, value):
 
 def atomic_torch_save(value, destination, local_dir):
     import torch
+
     destination, local_dir = Path(destination), Path(local_dir)
     destination.parent.mkdir(parents=True, exist_ok=True)
     local_dir.mkdir(parents=True, exist_ok=True)
@@ -55,7 +57,10 @@ def save_npz(path, embeddings, records, fingerprint):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + ".partial")
     with temp.open("wb") as stream:
-        np.savez_compressed(stream, embeddings=embeddings,
-                            clip_keys=np.array([r["relative"] for r in records]),
-                            fingerprint=np.array(fingerprint))
+        np.savez_compressed(
+            stream,
+            embeddings=embeddings,
+            clip_keys=np.array([r["relative"] for r in records]),
+            fingerprint=np.array(fingerprint),
+        )
     temp.replace(path)

@@ -63,12 +63,14 @@ class GaitService:
     def __init__(self, settings: Settings, worker_factory: Callable | None = None):
         if worker_factory is None:
             from .worker import ModelWorker
+
             worker_factory = ModelWorker
         self.settings = settings
         self.worker_factory = worker_factory
         _, subjects = subject_splits(settings.split)
-        self.records, coverage = discover_nm(settings.data_root, subjects, settings.known_missing_clips,
-                                                return_coverage=True)
+        self.records, coverage = discover_nm(
+            settings.data_root, subjects, settings.known_missing_clips, return_coverage=True
+        )
         self.missing_clips = list(coverage["missing_clips"])
         self.index = {clip_id(r): i for i, r in enumerate(self.records)}
         self.gallery = np.array([i for i, r in enumerate(self.records) if r["sequence"] in GALLERY_SEQUENCES])
@@ -95,11 +97,19 @@ class GaitService:
 
     def _cache_key(self, state: ModelState) -> str:
         spec = state.spec
-        settings = {key: value for key, value in spec.worker_args().items()
-                    if key not in {"checkpoint", "config", "gaitgraph_repo", "assets_dir", "batch_size", "model_id"}}
-        payload = {"format": CACHE_FORMAT, "model": settings, "info": state.info,
-                   "config_sha256": sha256_file(spec.config) if spec.config else None,
-                   "data_sha256": self.data_sha256, "clips": list(self.index)}
+        settings = {
+            key: value
+            for key, value in spec.worker_args().items()
+            if key not in {"checkpoint", "config", "gaitgraph_repo", "assets_dir", "batch_size", "model_id"}
+        }
+        payload = {
+            "format": CACHE_FORMAT,
+            "model": settings,
+            "info": state.info,
+            "config_sha256": sha256_file(spec.config) if spec.config else None,
+            "data_sha256": self.data_sha256,
+            "clips": list(self.index),
+        }
         return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
     def _prepare(self, state: ModelState) -> None:
@@ -126,7 +136,7 @@ class GaitService:
         batch = state.spec.batch_size
         parts = []
         for start in range(0, len(self.records), batch):
-            clips = [load_skeleton(r["path"]) for r in self.records[start:start + batch]]
+            clips = [load_skeleton(r["path"]) for r in self.records[start : start + batch]]
             parts.append(state.worker.embed(clips))
             state.embedded = min(start + batch, len(self.records))
         embeddings = np.concatenate(parts).astype(np.float32)
@@ -164,9 +174,16 @@ class GaitService:
 
     def model(self, model_id: str) -> dict:
         s = self.state(model_id)
-        return {"id": model_id, "approach": s.spec.approach, "status": s.status, "error": s.error,
-                "embedded_clips": s.embedded, "split_clips": len(self.records), "info": s.info,
-                "enrollments": len(s.enrolled)}
+        return {
+            "id": model_id,
+            "approach": s.spec.approach,
+            "status": s.status,
+            "error": s.error,
+            "embedded_clips": s.embedded,
+            "split_clips": len(self.records),
+            "info": s.info,
+            "enrollments": len(s.enrolled),
+        }
 
     def clips(self, role: str | None = None, subject: str | None = None, view: str | None = None) -> list[dict]:
         rows = []
@@ -176,9 +193,15 @@ class GaitService:
                 continue
             if (subject and record["subject"] != subject) or (view and record["view"] != view):
                 continue
-            rows.append({"clip_id": clip_id(record), "subject": record["subject"],
-                         "sequence": record["sequence"], "view": record["view"],
-                         "role": "gallery" if is_gallery else "probe"})
+            rows.append(
+                {
+                    "clip_id": clip_id(record),
+                    "subject": record["subject"],
+                    "sequence": record["sequence"],
+                    "view": record["view"],
+                    "role": "gallery" if is_gallery else "probe",
+                }
+            )
         return rows
 
     def record(self, identifier: str) -> dict:
@@ -202,15 +225,24 @@ class GaitService:
 
     @staticmethod
     def _enrollment(model_id: str, enrollment_id: str, entry: dict) -> dict:
-        return {"id": enrollment_id, "model": model_id, "label": entry["label"], "frames": entry["frames"],
-                "created_at": entry["created_at"]}
+        return {
+            "id": enrollment_id,
+            "model": model_id,
+            "label": entry["label"],
+            "frames": entry["frames"],
+            "created_at": entry["created_at"],
+        }
 
     def enroll(self, model_id: str, label: str, skeleton: Any) -> dict:
         state = self.ready(model_id)
         vector = self.embed(model_id, skeleton=skeleton)
         enrollment_id = uuid.uuid4().hex[:12]
-        entry = {"label": label, "vector": vector, "frames": int(np.asarray(skeleton).shape[0]),
-                 "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        entry = {
+            "label": label,
+            "vector": vector,
+            "frames": int(np.asarray(skeleton).shape[0]),
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
         with state.lock:
             state.enrolled[enrollment_id] = entry
         return self._enrollment(model_id, enrollment_id, entry)
@@ -234,8 +266,15 @@ class GaitService:
             if state.enrolled.pop(enrollment_id, None) is None:
                 raise KeyError(f"Unknown enrollment: {enrollment_id}")
 
-    def identify(self, model_id: str, identifier: str | None = None, skeleton: Any = None, top_k: int = 5,
-                 exclude_same_view: bool | None = None, gallery_view: str | None = None) -> dict:
+    def identify(
+        self,
+        model_id: str,
+        identifier: str | None = None,
+        skeleton: Any = None,
+        top_k: int = 5,
+        exclude_same_view: bool | None = None,
+        gallery_view: str | None = None,
+    ) -> dict:
         state = self.ready(model_id)
         if gallery_view is not None and gallery_view not in NM_VIEWS:
             raise ValueError(f"gallery_view must be one of {NM_VIEWS}")
@@ -245,12 +284,22 @@ class GaitService:
             exclude_same_view = probe is not None
         if exclude_same_view and probe is None:
             raise ValueError("exclude_same_view needs a dataset probe with a known view")
-        candidates = [i for i in self.gallery
-                      if (gallery_view is None or self.records[i]["view"] == gallery_view)
-                      and not (exclude_same_view and self.records[i]["view"] == probe["view"])
-                      and not (probe is not None and self.records[i] is probe)]
-        entries = [{"subject": self.records[i]["subject"], "clip_id": clip_id(self.records[i]),
-                    "view": self.records[i]["view"], "enrollment_id": None} for i in candidates]
+        candidates = [
+            i
+            for i in self.gallery
+            if (gallery_view is None or self.records[i]["view"] == gallery_view)
+            and not (exclude_same_view and self.records[i]["view"] == probe["view"])
+            and not (probe is not None and self.records[i] is probe)
+        ]
+        entries = [
+            {
+                "subject": self.records[i]["subject"],
+                "clip_id": clip_id(self.records[i]),
+                "view": self.records[i]["view"],
+                "enrollment_id": None,
+            }
+            for i in candidates
+        ]
         vectors = [state.embeddings[candidates]] if candidates else []
         with state.lock:
             enrolled = list(state.enrolled.items()) if gallery_view is None else []
@@ -262,12 +311,21 @@ class GaitService:
         distances = np.linalg.norm(matrix - vector.astype(np.float64), axis=1)
         order = np.argsort(distances, kind="stable")[:top_k]
         matches = [{"rank": rank + 1, **entries[i], "distance": float(distances[i])} for rank, i in enumerate(order)]
-        result = {"model": model_id, "split": self.settings.split, "predicted_subject": matches[0]["subject"],
-                  "matches": matches, "gallery_size": len(entries),
-                  "filters": {"exclude_same_view": exclude_same_view, "gallery_view": gallery_view}}
+        result = {
+            "model": model_id,
+            "split": self.settings.split,
+            "predicted_subject": matches[0]["subject"],
+            "matches": matches,
+            "gallery_size": len(entries),
+            "filters": {"exclude_same_view": exclude_same_view, "gallery_view": gallery_view},
+        }
         if probe is not None:
-            result["probe"] = {"clip_id": identifier, "subject": probe["subject"], "view": probe["view"],
-                               "sequence": probe["sequence"]}
+            result["probe"] = {
+                "clip_id": identifier,
+                "subject": probe["subject"],
+                "view": probe["view"],
+                "sequence": probe["sequence"],
+            }
             result["correct"] = matches[0]["subject"] == probe["subject"]
         else:
             result["probe"] = {"source": "upload", "frames": int(np.asarray(skeleton).shape[0])}
@@ -280,11 +338,13 @@ class GaitService:
         if state.evaluation is None:
             result = rank1_nm(state.embeddings, self.records)
             state.evaluation = {
-                "model": model_id, "split": self.settings.split, "protocol":
-                    "NM-01..04 gallery, NM-05..06 probes, same-view pairs excluded, mean over probe views",
+                "model": model_id,
+                "split": self.settings.split,
+                "protocol": "NM-01..04 gallery, NM-05..06 probes, same-view pairs excluded, mean over probe views",
                 "nm_rank1_percent": result["mean"],
                 "by_probe_view": {view: float(v) for view, v in zip(NM_VIEWS, result["by_probe"])},
-                "gallery_clips": int(len(self.gallery)), "probe_clips": int(len(self.records) - len(self.gallery)),
+                "gallery_clips": int(len(self.gallery)),
+                "probe_clips": int(len(self.records) - len(self.gallery)),
                 "identities": len({r["subject"] for r in self.records}),
                 "missing_clips": self.missing_clips,
             }

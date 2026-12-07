@@ -9,3 +9,12 @@ requires-python = ">=3.10,<3.14"
 
 [tool.setuptools.packages.find]
 include = ["gaitrec*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["legacy", "notebooks", "external"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+ignore = ["B905"]

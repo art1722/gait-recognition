@@ -21,9 +21,7 @@ from gaitrec.gaitgraph1.config import (
 class ConfigurationTests(TestCase):
     def test_defaults(self):
         c = load_config(environ={})
-        self.assertEqual(
-            (c.network_name, c.embedding_dim, c.batch_size), ("resgcn-n39-r8", 128, 64)
-        )
+        self.assertEqual((c.network_name, c.embedding_dim, c.batch_size), ("resgcn-n39-r8", 128, 64))
         self.assertEqual((c.sequence_length, c.seed, c.num_workers), (60, 0, 0))
         self.assertEqual((c.supcon_temperature, c.weight_decay), (0.01, 1e-5))
         self.assertEqual((c.phase1_max_lr, c.phase2_max_lr), (1e-2, 1e-5))
@@ -38,9 +36,7 @@ class ConfigurationTests(TestCase):
         )
         self.assertTrue(c.use_eval_time_reverse)
         self.assertEqual(c.data_root, Path("/content/data/CASIA-B_HRNet"))
-        self.assertEqual(
-            c.gaitgraph_repo, Path(__file__).resolve().parents[2] / "external/GaitGraph"
-        )
+        self.assertEqual(c.gaitgraph_repo, Path(__file__).resolve().parents[2] / "external/GaitGraph")
         self.assertEqual(c.output_dir, Path("results_gaitgraph_100_10_dev"))
 
     def test_splits_and_checkpoint_policy(self):
@@ -71,9 +67,7 @@ class ConfigurationTests(TestCase):
                     "best_val_rank1" if mode == "dev" else "final",
                 )
         self.assertEqual(
-            ExperimentConfig(
-                split="final", selected_checkpoint="invalid"
-            ).selected_checkpoint,
+            ExperimentConfig(split="final", selected_checkpoint="invalid").selected_checkpoint,
             "final",
         )
         self.assertEqual(len(ExperimentConfig().reserved_test_subjects), 50)
@@ -89,9 +83,7 @@ class ConfigurationTests(TestCase):
                 c = load_config(environ={}, experiment=name)
                 self.assertEqual((c.phase1_epochs, c.phase2_epochs), epochs)
                 self.assertEqual(c.loss_eval_num_batches, batches)
-                self.assertEqual(
-                    c.max_batches_per_epoch, 2 if name == "mock_2_0" else None
-                )
+                self.assertEqual(c.max_batches_per_epoch, 2 if name == "mock_2_0" else None)
 
     def test_stop_keeps_scheduler_horizon(self):
         c = load_config(environ={}, experiment="300_100", run_until_epoch=217)
@@ -149,9 +141,7 @@ class ConfigurationTests(TestCase):
                 experiment="mock_2_0",
                 run_until_epoch=None,
             )
-            self.assertEqual(
-                (c.experiment, c.batch_size, c.run_until_epoch), ("mock_2_0", 128, None)
-            )
+            self.assertEqual((c.experiment, c.batch_size, c.run_until_epoch), ("mock_2_0", 128, None))
             self.assertEqual(c.loss_eval_num_batches, 2)
             self.assertEqual(load_config(path, environ={}).run_until_epoch, 217)
             path.write_text("batch_szie: 128", encoding="utf-8")
@@ -210,21 +200,15 @@ class ConfigurationTests(TestCase):
                 c.batch_size = 128
             self.assertEqual(c.final_checkpoint, output / "gaitgraph_final.pth")
             self.assertEqual(c.phase1_checkpoint, output / "gaitgraph_after_cycle1.pth")
-            self.assertEqual(
-                c.best_val_loss_checkpoint, output / "gaitgraph_best_val_loss.pth"
-            )
-            self.assertEqual(
-                c.best_val_rank1_checkpoint, output / "gaitgraph_best_val_rank1.pth"
-            )
+            self.assertEqual(c.best_val_loss_checkpoint, output / "gaitgraph_best_val_loss.pth")
+            self.assertEqual(c.best_val_rank1_checkpoint, output / "gaitgraph_best_val_rank1.pth")
             self.assertEqual(c.training_history_path, output / "training_history.csv")
 
     def test_constants(self):
         self.assertEqual(constants.VIEWS, [f"{v:03d}" for v in range(0, 181, 18)])
         self.assertEqual((constants.NUM_KEYPOINTS, constants.INPUT_CHANNELS), (17, 3))
         self.assertEqual(len(constants.ALL_SEQUENCES), 10)
-        self.assertEqual(
-            constants.GALLERY_SEQUENCES, ["nm-01", "nm-02", "nm-03", "nm-04"]
-        )
+        self.assertEqual(constants.GALLERY_SEQUENCES, ["nm-01", "nm-02", "nm-03", "nm-04"])
         self.assertEqual(constants.PROBE_NM_SEQUENCES, ["nm-05", "nm-06"])
         self.assertEqual(constants.PROBE_BG_SEQUENCES, ["bg-01", "bg-02"])
         self.assertEqual(constants.PROBE_CL_SEQUENCES, ["cl-01", "cl-02"])
@@ -232,7 +216,7 @@ class ConfigurationTests(TestCase):
     def test_runtime_policy_without_gpu(self):
         for available in (False, True):
             fake = types.SimpleNamespace(
-                cuda=types.SimpleNamespace(is_available=lambda: available),
+                cuda=types.SimpleNamespace(is_available=lambda available=available: available),
                 device=lambda value: types.SimpleNamespace(type=value),
             )
             with mock.patch.dict(sys.modules, {"torch": fake}):
@@ -322,9 +306,7 @@ assert callable(one.ResGCNv1.create)
             src = Path(folder) / "src"
             (src / "datasets").mkdir(parents=True)
             (src / "datasets/__init__.py").touch()
-            (src / "datasets/graph.py").write_text(
-                'raise RuntimeError("broken dependency")\n'
-            )
+            (src / "datasets/graph.py").write_text('raise RuntimeError("broken dependency")\n')
             before = list(sys.path)
             with self.assertRaises(ImportError):
                 load_gaitgraph(folder)

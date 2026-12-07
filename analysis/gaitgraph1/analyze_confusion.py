@@ -1,8 +1,11 @@
 import argparse
 from pathlib import Path
+
 import pandas as pd
 
-parser = argparse.ArgumentParser(description="Per-identity accuracy and confusion pairs from a CL confusion-matrix CSV.")
+parser = argparse.ArgumentParser(
+    description="Per-identity accuracy and confusion pairs from a CL confusion-matrix CSV."
+)
 parser.add_argument("confusion_csv", type=Path, help="e.g. <run_dir>/test_confusion_matrix_cl.csv")
 parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent)
 args = parser.parse_args()

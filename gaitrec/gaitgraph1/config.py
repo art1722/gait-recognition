@@ -30,9 +30,7 @@ ENV_FIELDS = {
 @dataclass(frozen=True)
 class ExperimentConfig:
     data_root: Path = Path("/content/data/CASIA-B_HRNet")
-    gaitgraph_repo: Path = (
-        Path(__file__).resolve().parents[2] / "external" / "GaitGraph"
-    )
+    gaitgraph_repo: Path = Path(__file__).resolve().parents[2] / "external" / "GaitGraph"
     output_dir: Path | None = None
     split: str = "dev"
     experiment: str = "100_10"
@@ -89,9 +87,7 @@ class ExperimentConfig:
                 Path(f"results_gaitgraph_{self.experiment}_{self.split}"),
             )
         if self.loss_eval_num_batches is None:
-            object.__setattr__(
-                self, "loss_eval_num_batches", 2 if self.is_smoke_test else 16
-            )
+            object.__setattr__(self, "loss_eval_num_batches", 2 if self.is_smoke_test else 16)
         for name in (
             "sequence_length",
             "embedding_dim",
@@ -116,11 +112,7 @@ class ExperimentConfig:
             "reverse_probability",
         ):
             value = getattr(self, name)
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-            ):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                 raise ValueError(f"{name} must be a finite number")
             if value < 0:
                 raise ValueError(f"{name} must be nonnegative")
@@ -146,10 +138,7 @@ class ExperimentConfig:
 
     @property
     def eval_subjects(self):
-        return tuple(
-            f"{i:03d}"
-            for i in (range(60, 75) if self.split == "dev" else range(75, 125))
-        )
+        return tuple(f"{i:03d}" for i in (range(60, 75) if self.split == "dev" else range(75, 125)))
 
     @property
     def reserved_test_subjects(self):
@@ -276,9 +265,7 @@ def load_config(
 def validate_eval_checkpoint(cfg: ExperimentConfig) -> None:
     """Explicit preflight; preserves legacy missing-checkpoint failure at run time."""
     if cfg.eval_only_checkpoint is not None and not cfg.eval_only_checkpoint.is_file():
-        raise FileNotFoundError(
-            f"Evaluate-only checkpoint not found: {cfg.eval_only_checkpoint}"
-        )
+        raise FileNotFoundError(f"Evaluate-only checkpoint not found: {cfg.eval_only_checkpoint}")
 
 
 def resolve_runtime():

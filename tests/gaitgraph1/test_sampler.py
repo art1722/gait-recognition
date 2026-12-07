@@ -1,6 +1,7 @@
 import random
 import unittest
 from collections import Counter
+
 from gaitrec.gaitgraph1.data import FixedIdentityBalancedBatchSampler
 
 

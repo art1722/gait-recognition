@@ -1,11 +1,15 @@
 """CASIA-B retrieval and controlled SupCon diagnostics extracted from version 08."""
 
 from __future__ import annotations
+
 from typing import Dict, Tuple
+
 import numpy as np
 import torch
 from tqdm.auto import tqdm
+
 from .constants import VIEWS
+from .inference import embed_batch
 
 KEYPOINT_NAMES = [
     "nose",
@@ -26,7 +30,6 @@ KEYPOINT_NAMES = [
     "left_ankle",
     "right_ankle",
 ]
-from .inference import embed_batch
 
 
 def evaluate_casia_b_rank1(
@@ -44,16 +47,10 @@ def evaluate_casia_b_rank1(
 
     view_angles = [int(v) for v in VIEWS]
 
-    gallery = {
-        key: value for key, value in embeddings.items() if key[1] == 0 and key[2] <= 4
-    }
+    gallery = {key: value for key, value in embeddings.items() if key[1] == 0 and key[2] <= 4}
 
     probes = {
-        "NM#5-6": {
-            key: value
-            for key, value in embeddings.items()
-            if key[1] == 0 and key[2] >= 5
-        },
+        "NM#5-6": {key: value for key, value in embeddings.items() if key[1] == 0 and key[2] >= 5},
         "BG#1-2": {key: value for key, value in embeddings.items() if key[1] == 1},
         "CL#1-2": {key: value for key, value in embeddings.items() if key[1] == 2},
     }
@@ -62,15 +59,11 @@ def evaluate_casia_b_rank1(
     correct = np.zeros((3, 11, 11), dtype=np.float64)
     total = np.zeros((3, 11, 11), dtype=np.float64)
 
-    predictions_by_condition = {
-        probe_name: {"true": [], "pred": []} for probe_name in probe_names
-    }
+    predictions_by_condition = {probe_name: {"true": [], "pred": []} for probe_name in probe_names}
     prediction_records = []
 
     for gallery_index, gallery_angle in enumerate(view_angles):
-        gallery_at_angle = {
-            key: value for key, value in gallery.items() if key[3] == gallery_angle
-        }
+        gallery_at_angle = {key: value for key, value in gallery.items() if key[3] == gallery_angle}
 
         if not gallery_at_angle:
             print(f"[WARNING] No gallery samples for view {gallery_angle:03d}.")
@@ -111,9 +104,7 @@ def evaluate_casia_b_rank1(
 
                 if collect_predictions and gallery_angle != probe_angle:
                     predictions_by_condition[probe_name]["true"].append(true_subject)
-                    predictions_by_condition[probe_name]["pred"].append(
-                        predicted_subject
-                    )
+                    predictions_by_condition[probe_name]["pred"].append(predicted_subject)
 
                     condition_id = key[1]
                     sequence_number = key[2]
@@ -141,12 +132,7 @@ def evaluate_casia_b_rank1(
                     }
 
                     if confidence_stats is not None and key in confidence_stats:
-                        record.update(
-                            {
-                                f"probe_{name}": value
-                                for name, value in confidence_stats[key].items()
-                            }
-                        )
+                        record.update({f"probe_{name}": value for name, value in confidence_stats[key].items()})
 
                     prediction_records.append(record)
 
@@ -169,9 +155,7 @@ def evaluate_casia_b_rank1(
                 if not np.isnan(value):
                     values.append(value)
 
-            rank1_by_view[probe_index, probe_view_index] = (
-                float(np.mean(values)) if values else np.nan
-            )
+            rank1_by_view[probe_index, probe_view_index] = float(np.mean(values)) if values else np.nan
 
     rank1_means = np.nanmean(rank1_by_view, axis=1)
     rank1_macro_mean = float(np.nanmean(rank1_means))
@@ -188,9 +172,7 @@ def evaluate_casia_b_rank1(
 
 
 @torch.no_grad()
-def compute_comparable_supcon_loss(
-    loader, desc: str, *, model, criterion, device, use_amp: bool
-):
+def compute_comparable_supcon_loss(loader, desc: str, *, model, criterion, device, use_amp: bool):
     """
     Compute SupCon loss under the SAME deterministic evaluation protocol for
     both training identities and validation identities.
@@ -232,9 +214,7 @@ def compute_comparable_supcon_loss(
             loss = criterion(contrastive_features, labels)
 
         if not torch.isfinite(loss):
-            raise FloatingPointError(
-                f"Non-finite comparable SupCon loss in {desc}: {loss.item()}"
-            )
+            raise FloatingPointError(f"Non-finite comparable SupCon loss in {desc}: {loss.item()}")
 
         total_loss += loss.item() * batch_size
         total_samples += batch_size
@@ -320,9 +300,7 @@ def collect_eval_embeddings(
 
 
 @torch.no_grad()
-def train_subset_rank1(
-    loader, desc: str, *, model, device, use_amp: bool, use_time_reverse: bool = True
-):
+def train_subset_rank1(loader, desc: str, *, model, device, use_amp: bool, use_time_reverse: bool = True):
     embeddings = collect_eval_embeddings(
         loader,
         desc,

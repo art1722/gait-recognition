@@ -24,6 +24,8 @@ def wrapper_path(stem):
 
 def rel(path):
     return path.relative_to(ROOT).as_posix()
+
+
 REFERENCE = "gg2_dev200_aug_spatial10"
 LOCATION_FIELDS = {"run_name", "workspace"}
 SWEEP = {
@@ -33,8 +35,9 @@ SWEEP = {
     "gg2_dev200_aug_spatial100": dict(joint_noise_xy=10.0, point_noise_xy=5.0),
     "gg2_dev200_aug_spatial10_nomove": dict(random_move=[0.0, 0.0]),
     "gg2_dev200_aug_spatial10_seed1": dict(seed=1),
-    "gg2_dev200_baseline_seed1": dict(seed=1, joint_noise_xy=0.0, point_noise_xy=0.0,
-                                      point_noise_confidence=0.0, random_move=[0.0, 0.0]),
+    "gg2_dev200_baseline_seed1": dict(
+        seed=1, joint_noise_xy=0.0, point_noise_xy=0.0, point_noise_confidence=0.0, random_move=[0.0, 0.0]
+    ),
 }
 
 
@@ -53,8 +56,7 @@ def test_config_changes_only_declared_fields(stem, changes):
 
 
 def test_run_names_and_workspaces_are_new():
-    existing = [load_config(p) for p in sorted(CONFIGS.rglob("gg2_*.yaml"))
-                if p.stem not in SWEEP]
+    existing = [load_config(p) for p in sorted(CONFIGS.rglob("gg2_*.yaml")) if p.stem not in SWEEP]
     taken = {(c.run_name, c.mode) for c in existing}
     spaces = {c.workspace for c in existing}
     new = [load_config(config_path(stem)) for stem in SWEEP]
@@ -65,7 +67,9 @@ def test_run_names_and_workspaces_are_new():
 
 
 def test_baseline_seed1_bypasses_spatial_augmentation():
-    assert spatial_augmentation_config(load_config(ROOT / "configs/gaitgraph2/dev/gg2_dev200_baseline_seed1.yaml")) is None
+    assert (
+        spatial_augmentation_config(load_config(ROOT / "configs/gaitgraph2/dev/gg2_dev200_baseline_seed1.yaml")) is None
+    )
 
 
 def test_training_fingerprints_are_distinct():
@@ -75,9 +79,17 @@ def test_training_fingerprints_are_distinct():
 
     def fingerprint(stem):
         cfg = load_config(config_path(stem))
-        return training_fingerprint(build_base_config(cfg, ["001", "002"], ["060", "061"],
-                                                      {"data_sha256": "t"}, {"data_sha256": "v"}, 244,
-                                                      {"missing_clips": []}))
+        return training_fingerprint(
+            build_base_config(
+                cfg,
+                ["001", "002"],
+                ["060", "061"],
+                {"data_sha256": "t"},
+                {"data_sha256": "v"},
+                244,
+                {"missing_clips": []},
+            )
+        )
 
     prints = {stem: fingerprint(stem) for stem in [REFERENCE, *SWEEP]}
     assert len(set(prints.values())) == len(prints)

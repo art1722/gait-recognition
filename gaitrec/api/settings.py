@@ -18,8 +18,7 @@ REQUIRED_MODEL_KEYS = {
     "gaitgraph1": {"approach", "checkpoint", "config", "split"},
     "gaitgraph2": {"approach", "checkpoint", "assets_dir"},
 }
-TOP_KEYS = {"data_root", "split", "known_missing_clips", "cache_dir", "device", "torch_threads",
-            "max_frames", "models"}
+TOP_KEYS = {"data_root", "split", "known_missing_clips", "cache_dir", "device", "torch_threads", "max_frames", "models"}
 
 
 def resolve(path: str | Path, root: Path = REPO_ROOT) -> Path:
@@ -41,8 +40,7 @@ class ModelSpec:
     tta: bool = True
 
     def worker_args(self) -> dict[str, Any]:
-        return {key: (str(value) if isinstance(value, Path) else value)
-                for key, value in self.__dict__.items()}
+        return {key: (str(value) if isinstance(value, Path) else value) for key, value in self.__dict__.items()}
 
 
 @dataclass(frozen=True)
@@ -65,8 +63,11 @@ def _model_spec(model_id: str, values: dict[str, Any], root: Path) -> ModelSpec:
     missing = REQUIRED_MODEL_KEYS[approach] - set(values)
     if unknown or missing:
         raise ValueError(f"models.{model_id}: unknown {sorted(unknown)}, missing {sorted(missing)}")
-    paths = {key: resolve(values[key], root) for key in ("checkpoint", "config", "gaitgraph_repo", "assets_dir")
-             if values.get(key) is not None}
+    paths = {
+        key: resolve(values[key], root)
+        for key in ("checkpoint", "config", "gaitgraph_repo", "assets_dir")
+        if values.get(key) is not None
+    }
     if approach == "gaitgraph1" and "gaitgraph_repo" not in paths:
         paths["gaitgraph_repo"] = root / "external/GaitGraph"
     if approach == "gaitgraph1" and values["split"] not in {"dev", "final"}:
@@ -74,9 +75,15 @@ def _model_spec(model_id: str, values: dict[str, Any], root: Path) -> ModelSpec:
     batch_size = int(values.get("batch_size", 16))
     if batch_size < 1:
         raise ValueError(f"models.{model_id}.batch_size must be positive")
-    return ModelSpec(model_id=model_id, approach=approach, batch_size=batch_size,
-                     split=values.get("split"), sequence_length=int(values.get("sequence_length", 60)),
-                     tta=bool(values.get("tta", True)), **paths)
+    return ModelSpec(
+        model_id=model_id,
+        approach=approach,
+        batch_size=batch_size,
+        split=values.get("split"),
+        sequence_length=int(values.get("sequence_length", 60)),
+        tta=bool(values.get("tta", True)),
+        **paths,
+    )
 
 
 def load_settings(path: str | Path, root: Path = REPO_ROOT) -> Settings:

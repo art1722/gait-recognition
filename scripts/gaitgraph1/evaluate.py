@@ -4,14 +4,14 @@ Run from the project root after `python -m pip install -e .`.
 """
 
 from __future__ import annotations
+
 import argparse
-from dataclasses import asdict
-from pathlib import Path
 import hashlib
 import json
-import os
 import subprocess
 import sys
+from dataclasses import asdict
+from pathlib import Path
 
 
 def parser():
@@ -62,30 +62,32 @@ def main(argv=None):
     args = parser().parse_args(argv)
     # --help works before importing torch or the external source.
     import random
+
     import numpy as np
     import torch
     from torch.utils.data import DataLoader
+
     from gaitrec.gaitgraph1.config import load_config, resolve_runtime, validate_eval_checkpoint
     from gaitrec.gaitgraph1.constants import ALL_SEQUENCES, VIEWS
-    from gaitrec.gaitgraph1.external import load_gaitgraph
-    from gaitrec.gaitgraph1.transforms import make_eval_transform
     from gaitrec.gaitgraph1.data import (
-        build_samples,
         CASIABGaitGraphEvalDataset,
         FixedIdentityBalancedBatchSampler,
-    )
-    from gaitrec.gaitgraph1.models import (
-        build_resgcn,
-        build_criterion,
-        read_checkpoint,
-        validate_checkpoint_config,
+        build_samples,
     )
     from gaitrec.gaitgraph1.evaluate import (
         collect_eval_embeddings,
-        evaluate_casia_b_rank1,
         compute_comparable_supcon_loss,
+        evaluate_casia_b_rank1,
     )
-    from gaitrec.gaitgraph1.report import write_evaluation_report, compare_rank1_csv
+    from gaitrec.gaitgraph1.external import load_gaitgraph
+    from gaitrec.gaitgraph1.models import (
+        build_criterion,
+        build_resgcn,
+        read_checkpoint,
+        validate_checkpoint_config,
+    )
+    from gaitrec.gaitgraph1.report import compare_rank1_csv, write_evaluation_report
+    from gaitrec.gaitgraph1.transforms import make_eval_transform
 
     overrides = {
         "split": args.split,
@@ -102,9 +104,7 @@ def main(argv=None):
     if args.baseline_csv is not None and not args.baseline_csv.is_file():
         raise FileNotFoundError(args.baseline_csv)
     if cfg.output_dir.exists():
-        raise FileExistsError(
-            f"Output directory already exists: {cfg.output_dir}. Choose a new directory."
-        )
+        raise FileExistsError(f"Output directory already exists: {cfg.output_dir}. Choose a new directory.")
     device, use_amp = resolve_runtime()
     if args.device != "auto":
         if args.device == "cuda" and not torch.cuda.is_available():
@@ -128,9 +128,7 @@ def main(argv=None):
     model = build_resgcn(cfg, upstream, graph, device)
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     epoch = checkpoint.get("epoch")
-    samples, missing = build_samples(
-        cfg.data_root, cfg.eval_subjects, ALL_SEQUENCES, VIEWS
-    )
+    samples, missing = build_samples(cfg.data_root, cfg.eval_subjects, ALL_SEQUENCES, VIEWS)
     if not samples:
         raise RuntimeError(f"No evaluation files found in {cfg.data_root}")
     dataset = CASIABGaitGraphEvalDataset(samples, transform)
@@ -154,21 +152,15 @@ def main(argv=None):
         use_time_reverse=cfg.use_eval_time_reverse,
         collect_confidence=True,
     )
-    if len(embeddings) != len(samples) or not all(
-        np.isfinite(v).all() for v in embeddings.values()
-    ):
-        raise FloatingPointError(
-            "Missing, duplicate, or non-finite evaluation embeddings"
-        )
+    if len(embeddings) != len(samples) or not all(np.isfinite(v).all() for v in embeddings.values()):
+        raise FloatingPointError("Missing, duplicate, or non-finite evaluation embeddings")
     result = evaluate_casia_b_rank1(
         embeddings,
         collect_predictions=True,
         confidence_stats=confidence_stats,
     )
     if not np.isfinite(result["rank1_by_view"]).all():
-        raise ValueError(
-            "Incomplete view/condition coverage; cannot report a complete CASIA-B table"
-        )
+        raise ValueError("Incomplete view/condition coverage; cannot report a complete CASIA-B table")
     loss = None
     if args.supcon_loss:
         sampler = FixedIdentityBalancedBatchSampler(
@@ -221,21 +213,15 @@ def main(argv=None):
         "same_view_excluded": True,
     }
     cfg.output_dir.mkdir(parents=True, exist_ok=False)
-    csv_path = write_evaluation_report(
-        result, cfg, epoch=epoch, metadata=metadata, plots=not args.no_plots
-    )
+    csv_path = write_evaluation_report(result, cfg, epoch=epoch, metadata=metadata, plots=not args.no_plots)
     for probe, score in zip(result["probe_names"], result["rank1_means"] * 100):
         print(f"{probe}: {score:.2f}%")
     print(f"Macro: {result['rank1_macro_mean'] * 100:.2f}%\nSaved: {csv_path}")
     if args.baseline_csv is not None:
-        comparison = compare_rank1_csv(
-            csv_path, args.baseline_csv, atol_pp=args.atol_pp
-        )
+        comparison = compare_rank1_csv(csv_path, args.baseline_csv, atol_pp=args.atol_pp)
         comparison["baseline_csv"] = str(args.baseline_csv.resolve())
         comparison["baseline_sha256"] = file_sha256(args.baseline_csv)
-        with (cfg.output_dir / "regression_comparison.json").open(
-            "w", encoding="utf-8"
-        ) as file:
+        with (cfg.output_dir / "regression_comparison.json").open("w", encoding="utf-8") as file:
             json.dump(comparison, file, indent=2, allow_nan=False)
         print(
             "Regression:",

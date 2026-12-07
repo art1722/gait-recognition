@@ -30,17 +30,33 @@ class TinySampler:
 
 
 def config(target):
-    return dict(mode="final", train_subjects=["001", "002"], eval_subjects=["075", "076"],
-                epochs=6, final_selected_epoch=target, steps_per_epoch=2, sequence_length=60,
-                trainable_scope="all", learning_rate=1e-4, min_learning_rate=1e-6,
-                weight_decay=0.0, temperature=.01, gradient_clip_norm=5.,
-                checkpoint_every_steps=0, eval_every_epochs=5, eval_batch_size=4, tta=True)
+    return dict(
+        mode="final",
+        train_subjects=["001", "002"],
+        eval_subjects=["075", "076"],
+        epochs=6,
+        final_selected_epoch=target,
+        steps_per_epoch=2,
+        sequence_length=60,
+        trainable_scope="all",
+        learning_rate=1e-4,
+        min_learning_rate=1e-6,
+        weight_decay=0.0,
+        temperature=0.01,
+        gradient_clip_norm=5.0,
+        checkpoint_every_steps=0,
+        eval_every_epochs=5,
+        eval_batch_size=4,
+        tta=True,
+    )
 
 
 @pytest.mark.parametrize("target,expected_epoch", [(None, 6), (2, 2)])
-def test_final_budget_preserves_horizon_and_resumes_without_test_selection(tmp_path, monkeypatch,
-                                                                         target, expected_epoch):
+def test_final_budget_preserves_horizon_and_resumes_without_test_selection(
+    tmp_path, monkeypatch, target, expected_epoch
+):
     import gaitrec.gaitgraph2.train as train
+
     monkeypatch.setattr(train, "evaluate_model", lambda *a, **kw: pytest.fail("Test evaluation inside training"))
     seed_training(0)
     state, chosen = fit_nm(SimpleNamespace(), TinyModel(), TinySampler(), config(target), tmp_path)
@@ -60,5 +76,4 @@ def test_final_budget_preserves_horizon_and_resumes_without_test_selection(tmp_p
 
 def test_final_loop_rejects_test_tensors(tmp_path):
     with pytest.raises(ValueError, match="must not receive test data"):
-        fit_nm(SimpleNamespace(), TinyModel(), TinySampler(), config(2), tmp_path,
-               eval_features=torch.zeros(1))
+        fit_nm(SimpleNamespace(), TinyModel(), TinySampler(), config(2), tmp_path, eval_features=torch.zeros(1))

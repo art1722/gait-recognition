@@ -27,8 +27,13 @@ def parser():
     p.add_argument("--mode", choices=["dev", "final"])
     p.add_argument("--stage", choices=["audit", "frozen", "train", "plots"])
     p.add_argument("--run-name")
-    p.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE",
-                   help="Override any config field; values are YAML (60, null, true, [alphapose])")
+    p.add_argument(
+        "--set",
+        nargs="*",
+        default=[],
+        metavar="KEY=VALUE",
+        help="Override any config field; values are YAML (60, null, true, [alphapose])",
+    )
     p.add_argument("--inspect", action="store_true", help="Inspect last.pt of the configured run and exit")
     p.add_argument("--print-config", action="store_true", help="Print the resolved config and exit")
     return p
@@ -37,6 +42,7 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     from gaitrec.gaitgraph2.config import load_config, parse_override
+
     overrides = {}
     for name, value in [("mode", args.mode), ("stage", args.stage), ("run_name", args.run_name)]:
         if value is not None:
@@ -50,15 +56,26 @@ def main(argv=None):
         return 0
     if args.inspect:
         from gaitrec.gaitgraph2.pipeline import inspect_last_checkpoint
+
         for variant in cfg.model_variants:
             inspect_last_checkpoint(cfg, variant)
         return 0
     from gaitrec.gaitgraph2.pipeline import run
+
     result = run(cfg)
-    print(json.dumps({"run_root": result["run_root"],
-                      "frozen": [(r["model"], round(r["nm_rank1_percent"], 2)) for r in result["frozen_rows"]],
-                      "selected": [(r["model"], r["selected_epoch"], round(r["selected_nm_rank1_percent"], 2))
-                                   for r in result["summary_rows"]]}, indent=2))
+    print(
+        json.dumps(
+            {
+                "run_root": result["run_root"],
+                "frozen": [(r["model"], round(r["nm_rank1_percent"], 2)) for r in result["frozen_rows"]],
+                "selected": [
+                    (r["model"], r["selected_epoch"], round(r["selected_nm_rank1_percent"], 2))
+                    for r in result["summary_rows"]
+                ],
+            },
+            indent=2,
+        )
+    )
     return 0
 
 

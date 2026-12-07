@@ -1,10 +1,13 @@
 """Evaluation reporting and atomic training-history CSV output."""
 
 from __future__ import annotations
+
 import csv
 import json
 from pathlib import Path
+
 import numpy as np
+
 from .constants import VIEWS
 
 PROBES = ["NM#5-6", "BG#1-2", "CL#1-2"]
@@ -16,9 +19,7 @@ def write_rank1_csv(result, path):
         writer = csv.writer(file)
         writer.writerow(["probe"] + VIEWS + ["mean"])
         for i, probe in enumerate(result["probe_names"]):
-            values = list(result["rank1_by_view"][i] * 100.0) + [
-                result["rank1_means"][i] * 100.0
-            ]
+            values = list(result["rank1_by_view"][i] * 100.0) + [result["rank1_means"][i] * 100.0]
             writer.writerow([probe] + [f"{value:.4f}" for value in values])
 
 
@@ -74,9 +75,7 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
         for true, pred in zip(predictions["true"], predictions["pred"]):
             matrix[positions[true], positions[pred]] += 1
         matrices[probe] = matrix
-        with (folder / f"{cfg.eval_label}_confusion_matrix_{short}.csv").open(
-            "w", newline=""
-        ) as stream:
+        with (folder / f"{cfg.eval_label}_confusion_matrix_{short}.csv").open("w", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["true/pred"] + [f"{x:03d}" for x in labels])
             for label, row in zip(labels, matrix):
@@ -100,9 +99,7 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
             "distance",
             "correct",
         ]
-        extra_fieldnames = [
-            key for key in prediction_records[0] if key not in base_fieldnames
-        ]
+        extra_fieldnames = [key for key in prediction_records[0] if key not in base_fieldnames]
         fieldnames = base_fieldnames + extra_fieldnames
 
         with prediction_details_path.open(
@@ -121,9 +118,7 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
     if confidence_stats:
         condition_names = {0: "NM", 1: "BG", 2: "CL"}
         confidence_rows = []
-        for (subject, condition_id, sequence, view), stats in sorted(
-            confidence_stats.items()
-        ):
+        for (subject, condition_id, sequence, view), stats in sorted(confidence_stats.items()):
             confidence_rows.append(
                 {
                     "subject": int(subject),
@@ -151,14 +146,11 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
                 rows = [
                     row
                     for row in prediction_records
-                    if row["probe_condition_name"] == probe
-                    and bool(row["correct"]) == correct_value
+                    if row["probe_condition_name"] == probe and bool(row["correct"]) == correct_value
                 ]
                 if not rows:
                     continue
-                values = np.asarray(
-                    [row["probe_mean_confidence"] for row in rows], dtype=float
-                )
+                values = np.asarray([row["probe_mean_confidence"] for row in rows], dtype=float)
                 summary_rows.append(
                     {
                         "probe_condition_name": probe,
@@ -179,34 +171,22 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
         accuracy_path = folder / f"{cfg.eval_label}_accuracy_vs_confidence.csv"
         accuracy_rows = []
         for probe in PROBES:
-            rows = [
-                row
-                for row in prediction_records
-                if row["probe_condition_name"] == probe
-            ]
+            rows = [row for row in prediction_records if row["probe_condition_name"] == probe]
             if not rows:
                 continue
-            values = np.asarray(
-                [row["probe_mean_confidence"] for row in rows], dtype=float
-            )
+            values = np.asarray([row["probe_mean_confidence"] for row in rows], dtype=float)
             edges = np.quantile(values, [0.0, 0.25, 0.5, 0.75, 1.0])
             for quartile_index in range(4):
                 lo = edges[quartile_index]
                 hi = edges[quartile_index + 1]
                 if quartile_index < 3:
-                    selected = [
-                        row for row in rows if lo <= row["probe_mean_confidence"] < hi
-                    ]
+                    selected = [row for row in rows if lo <= row["probe_mean_confidence"] < hi]
                 else:
-                    selected = [
-                        row for row in rows if lo <= row["probe_mean_confidence"] <= hi
-                    ]
+                    selected = [row for row in rows if lo <= row["probe_mean_confidence"] <= hi]
                 if not selected:
                     continue
                 correct_count = sum(bool(row["correct"]) for row in selected)
-                selected_values = np.asarray(
-                    [row["probe_mean_confidence"] for row in selected], dtype=float
-                )
+                selected_values = np.asarray([row["probe_mean_confidence"] for row in selected], dtype=float)
                 accuracy_rows.append(
                     {
                         "probe_condition_name": probe,
@@ -246,21 +226,17 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
         plt.close(fig)
         for probe, short in zip(PROBES, ("nm", "bg", "cl")):
             fig, ax = plt.subplots(figsize=(11, 11))
-            ConfusionMatrixDisplay(
-                matrices[probe], display_labels=[f"{x:03d}" for x in labels]
-            ).plot(ax=ax, xticks_rotation=90, include_values=False, colorbar=False)
+            ConfusionMatrixDisplay(matrices[probe], display_labels=[f"{x:03d}" for x in labels]).plot(
+                ax=ax, xticks_rotation=90, include_values=False, colorbar=False
+            )
             ax.set_title(f"{cfg.eval_label.capitalize()} — {probe}; epoch {epoch}")
             fig.tight_layout()
-            fig.savefig(
-                folder / f"{cfg.eval_label}_confusion_matrix_{short}.png", dpi=150
-            )
+            fig.savefig(folder / f"{cfg.eval_label}_confusion_matrix_{short}.png", dpi=150)
             plt.close(fig)
         fig, axes = plt.subplots(1, 3, figsize=(22, 7))
         maximum = max(int(m.max()) for m in matrices.values())
         for ax, probe in zip(axes, PROBES):
-            ConfusionMatrixDisplay(
-                matrices[probe], display_labels=[f"{x:03d}" for x in labels]
-            ).plot(
+            ConfusionMatrixDisplay(matrices[probe], display_labels=[f"{x:03d}" for x in labels]).plot(
                 ax=ax,
                 xticks_rotation=90,
                 include_values=False,
@@ -268,13 +244,9 @@ def write_evaluation_report(result, cfg, *, epoch, metadata, plots=True):
                 im_kw={"vmin": 0, "vmax": maximum},
             )
             ax.set_title(probe)
-        fig.suptitle(
-            f"{cfg.eval_label.capitalize()} confusion matrices — epoch {epoch}"
-        )
+        fig.suptitle(f"{cfg.eval_label.capitalize()} confusion matrices — epoch {epoch}")
         fig.tight_layout()
-        fig.savefig(
-            folder / f"{cfg.eval_label}_confusion_matrices_nm_bg_cl.png", dpi=150
-        )
+        fig.savefig(folder / f"{cfg.eval_label}_confusion_matrices_nm_bg_cl.png", dpi=150)
         plt.close(fig)
     metadata = dict(
         metadata,
@@ -331,11 +303,12 @@ def write_training_metadata(
     plot_paths,
 ):
     """Training provenance with JSON null for unmeasured/non-finite fields."""
-    from dataclasses import asdict
     import hashlib
     import math
     import subprocess
     import sys
+    from dataclasses import asdict
+
     import torch
 
     cfg = runtime.cfg
@@ -380,8 +353,7 @@ def write_training_metadata(
             "checkpoint_sha256": digest.hexdigest(),
             "selected_checkpoint_policy": cfg.selected_checkpoint,
             "configured_schedule_epochs": cfg.schedule_epochs,
-            "stopped_before_schedule_end": training["completed_epoch"]
-            < sum(cfg.schedule_epochs),
+            "stopped_before_schedule_end": training["completed_epoch"] < sum(cfg.schedule_epochs),
             "smoke_run": cfg.is_smoke_test,
             "max_batches_per_epoch": cfg.max_batches_per_epoch,
             "per_epoch_evaluation": cfg.per_epoch_eval,
@@ -407,8 +379,6 @@ def write_training_metadata(
             **runtime.data_stats,
         }
     )
-    with (cfg.output_dir / "experiment_metadata.json").open(
-        "w", encoding="utf-8"
-    ) as stream:
+    with (cfg.output_dir / "experiment_metadata.json").open("w", encoding="utf-8") as stream:
         json.dump(metadata, stream, indent=2, allow_nan=False)
     return metadata
