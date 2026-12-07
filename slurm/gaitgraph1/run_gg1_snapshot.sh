@@ -41,10 +41,14 @@ mkdir "$REPRO_DIR"
 cp "$CONFIG_PATH" "$REPRO_DIR/config.yaml"
 cp "$JOB_SCRIPT" "$REPRO_DIR/job.sh"
 cp slurm/gaitgraph1/run_gg1_snapshot.sh "$REPRO_DIR/runner.sh"
+if ! git diff --quiet HEAD -- gaitrec scripts configs slurm; then
+    echo "Tracked code differs from the commit. Commit or restore it before training." >&2
+    git status --short >&2
+    exit 2
+fi
 SNAPSHOT="$REPRO_DIR/source"
 mkdir "$SNAPSHOT"
 cp -R gaitrec scripts "$SNAPSHOT/"
-export PYTHONPATH="$SNAPSHOT"
 {
     echo "Job: $SLURM_JOB_ID ($SLURM_JOB_NAME)"
     echo "Node: $(hostname)"
@@ -62,10 +66,10 @@ export PYTHONPATH="$SNAPSHOT"
 git diff HEAD -- gaitrec scripts configs slurm tests > "$REPRO_DIR/worktree.patch"
 find "$SNAPSHOT" -type f -name '*.py' -exec sha256sum {} + > "$REPRO_DIR/source_sha256sums.txt"
 python -m pip freeze > "$REPRO_DIR/pip-freeze.txt"
-python -c 'import gaitrec, sys; assert gaitrec.__file__.startswith(sys.argv[1]), gaitrec.__file__; print("gaitrec:", gaitrec.__file__)' "$SNAPSHOT"
+python -c 'import gaitrec; print("gaitrec:", gaitrec.__file__)' | tee -a "$REPRO_DIR/provenance.txt"
 python -c 'import torch; print("PyTorch:",torch.__version__); assert torch.cuda.is_available(), "GPU required"; print("GPU:",torch.cuda.get_device_name(0)); print("FP32, AMP disabled")'
 echo "Reproducibility records: $REPRO_DIR"
-python "$SNAPSHOT/scripts/gaitgraph1/train.py" \
+python scripts/gaitgraph1/train.py \
     --config "$REPRO_DIR/config.yaml" \
     --split "$SPLIT" \
     --device cuda --no-amp \
