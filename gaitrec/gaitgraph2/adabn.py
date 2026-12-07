@@ -1,4 +1,4 @@
-"""AdaBN: re-estimate BatchNorm running statistics on TRAINING clips (V3 cell 11).
+"""AdaBN: re-estimate BatchNorm running statistics on TRAINING clips.
 
 Li et al., "Revisiting Batch Normalization For Practical Domain Adaptation", arXiv:1603.04779.
 Weights (including BatchNorm gamma/beta) are unchanged; only running mean/var change.

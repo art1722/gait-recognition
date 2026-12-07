@@ -14,7 +14,7 @@ PROBES = ["NM#5-6", "BG#1-2", "CL#1-2"]
 
 
 def write_rank1_csv(result, path):
-    """Same header, row order, percentage units and four decimals as legacy 08_2."""
+    """Fixed header and row order; percentages with four decimals."""
     with Path(path).open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["probe"] + VIEWS + ["mean"])
@@ -281,7 +281,7 @@ HISTORY_FIELDNAMES = [
 
 
 def write_training_history(history, path):
-    """Write after every epoch so a Colab disconnect does not erase the table."""
+    """Write after every epoch so an interrupted run keeps the table."""
 
     temp_path = Path(path).with_suffix(".csv.tmp")
     with open(temp_path, "w", newline="", encoding="utf-8") as file:

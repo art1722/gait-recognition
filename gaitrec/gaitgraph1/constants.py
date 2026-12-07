@@ -1,4 +1,4 @@
-"""Fixed CASIA-B protocol definitions, extracted unchanged from legacy 08_2."""
+"""Fixed CASIA-B protocol definitions."""
 
 VIEWS = [
     "000",

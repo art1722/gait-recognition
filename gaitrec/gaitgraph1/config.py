@@ -75,7 +75,7 @@ class ExperimentConfig:
             raise ValueError(
                 f"experiment must be one of {list(EXPERIMENTS)}; quote numeric-looking presets in YAML, e.g. '300_100'"
             )
-        # Preserve legacy ordering: final mode forces 'final' before validation.
+        # Final mode forces 'final' before validation.
         if self.split == "final":
             object.__setattr__(self, "selected_checkpoint", "final")
         if self.selected_checkpoint not in {"best_val_loss", "best_val_rank1", "final"}:
@@ -263,13 +263,13 @@ def load_config(
 
 
 def validate_eval_checkpoint(cfg: ExperimentConfig) -> None:
-    """Explicit preflight; preserves legacy missing-checkpoint failure at run time."""
+    """Explicit preflight; a missing checkpoint still fails at run time."""
     if cfg.eval_only_checkpoint is not None and not cfg.eval_only_checkpoint.is_file():
         raise FileNotFoundError(f"Evaluate-only checkpoint not found: {cfg.eval_only_checkpoint}")
 
 
 def resolve_runtime():
-    """Call at run startup: same automatic device/AMP choice as legacy 08_2."""
+    """Call at run startup: choose the device and AMP setting automatically."""
     import torch
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

@@ -1,4 +1,4 @@
-"""GaitGraph2 V4 core logic without the official source: adapter, SupCon, Rank-1, data discovery."""
+"""GaitGraph2 core logic without the official source: adapter, SupCon, Rank-1, data discovery."""
 
 import pickle
 from pathlib import Path

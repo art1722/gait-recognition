@@ -1,4 +1,4 @@
-"""Shared embedding path for dataset evaluation and future single-clip API use."""
+"""Shared embedding path for dataset evaluation and single-clip API use."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ import torch
 
 @torch.no_grad()
 def embed_batch(model, clips, *, device, use_amp: bool, use_time_reverse: bool = True):
-    """Return (B,D) float32 NumPy embeddings; preserve legacy TTA arithmetic.
+    """Return (B,D) float32 NumPy embeddings.
 
     clips has shape (B,1,3,T,17). Forward and reverse are separate model calls;
-    their outputs are averaged before float32 conversion, exactly as in 08_2.
+    their outputs are averaged before float32 conversion.
     No extra embedding normalization is applied. Model is left in eval mode.
     """
     model.eval()

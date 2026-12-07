@@ -1,4 +1,4 @@
-"""Embedding extraction with verified caches and per-view NM Rank-1 (V3 cells 9, 11, 27)."""
+"""Embedding extraction with verified caches and per-view NM Rank-1."""
 
 from __future__ import annotations
 

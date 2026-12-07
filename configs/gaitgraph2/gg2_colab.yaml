@@ -1,5 +1,5 @@
-# GaitGraph2 V4 preset for Google Colab (fallback when LANTA is unavailable).
-# Experiment settings = V3 nm_adabn60_v1; locations/runtime match the V3 notebook.
+# GaitGraph2 preset for Google Colab.
+# Experiment settings = nm_adabn60_v1 (60-epoch NM-only baseline).
 
 # --- locations (Colab) ---
 project_dir: /content/drive/MyDrive/gait-recognition
@@ -8,7 +8,7 @@ data_source: auto              # Drive folder if present, else Drive ZIP; staged
 assets_dir: null               # default: workspace/official_assets (V3 layout), cached on Drive
 allow_download: true
 
-# --- experiment (same as V3 nm_adabn60_v1) ---
+# --- experiment (nm_adabn60_v1) ---
 stage: train
 mode: dev
 run_name: nm_adabn60_v1

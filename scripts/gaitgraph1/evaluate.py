@@ -1,4 +1,4 @@
-"""Evaluate a saved 08_2 checkpoint without training or rewriting checkpoint files.
+"""Evaluate a saved GaitGraph-1 checkpoint without training or rewriting checkpoint files.
 
 Run from the project root after `python -m pip install -e .`.
 """

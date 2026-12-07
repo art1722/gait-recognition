@@ -32,7 +32,7 @@ def _inside(path, root):
 
 
 def load_gaitgraph(repo_path: str | Path) -> GaitGraphComponents:
-    """Load the exact legacy symbols from an explicitly selected repository.
+    """Load the required symbols from an explicitly selected repository.
 
     Generic upstream package names (datasets, losses, models) can collide with
     other libraries. Refuse already-loaded foreign modules instead of silently

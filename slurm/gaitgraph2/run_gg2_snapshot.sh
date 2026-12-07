@@ -27,7 +27,7 @@ cp "$CONFIG_PATH" "$REPRO_DIR/config.yaml"
 cp "$JOB_SCRIPT" "$REPRO_DIR/job.sh"
 cp slurm/gaitgraph2/run_gg2_snapshot.sh "$REPRO_DIR/runner.sh"
 
-# Execute a code snapshot rather than the live working tree. Later augmentation
+# Execute a code snapshot rather than the live working tree. Later
 # edits cannot change Python modules already selected for this running job.
 SNAPSHOT="$REPRO_DIR/source"
 mkdir "$SNAPSHOT"

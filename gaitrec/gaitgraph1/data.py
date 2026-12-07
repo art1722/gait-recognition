@@ -56,7 +56,7 @@ def condition_and_sequence_number(sequence_name: str) -> Tuple[str, int]:
 
 
 def validate_skeleton(skeleton, source="input") -> np.ndarray:
-    """The same shape, channel truncation, float32, finite checks as legacy loading."""
+    """Shape, channel truncation, float32 and finite-value checks."""
     skeleton = np.asarray(skeleton, dtype=np.float32)
 
     if skeleton.ndim != 3:

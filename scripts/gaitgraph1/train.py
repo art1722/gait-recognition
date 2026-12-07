@@ -1,4 +1,4 @@
-"""Train version-08 GaitGraph as a package. Run after python -m pip install -e ."""
+"""Train GaitGraph-1. Run after python -m pip install -e ."""
 
 from __future__ import annotations
 

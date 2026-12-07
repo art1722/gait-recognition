@@ -1,7 +1,6 @@
-"""Version-08 training with explicit runtime dependencies; no work runs at import.
+"""GaitGraph-1 training with explicit runtime dependencies; no work runs at import.
 
-Source: run_training_phase L1053–1324; epoch zero/cycles L1327–1479.
-Checkpoints preserve legacy fields and are for evaluation, not exact resumption.
+Checkpoints are for evaluation, not exact resumption.
 """
 
 from __future__ import annotations
@@ -66,7 +65,7 @@ def checkpoint_payload(
 
 
 def save_checkpoint(path, *, cfg, model, epoch, phase_name, phase_epoch, metrics, optimizer):
-    """Atomically replace a completed checkpoint; preserve version-08 payload."""
+    """Atomically replace a completed checkpoint."""
     path = Path(path)
     temporary = path.with_suffix(path.suffix + ".tmp")
     torch.save(
@@ -176,7 +175,7 @@ def run_training_phase(
                 contrastive_features = torch.stack([f1, f2], dim=1)
                 loss = criterion(contrastive_features, labels)
 
-            # Secondary training diagnostic retained from the previous script.
+            # Secondary training diagnostic.
             with torch.no_grad():
                 retrieval_features = features.detach().float()
                 retrieval_labels = torch.cat([labels, labels], dim=0)
@@ -235,9 +234,7 @@ def run_training_phase(
         train_loss = total_loss / total_samples
         train_retrieval_accuracy = retrieval_correct / retrieval_total if retrieval_total > 0 else float("nan")
 
-        # ----------------------------
         # Validation after every epoch
-        # ----------------------------
         # Comparable train/validation loss: same deterministic preprocessing,
         # same P x K batch composition, and model.eval() for BOTH datasets.
         train_eval_loss = compute_comparable_supcon_loss(
@@ -391,12 +388,10 @@ def train_cycles(runtime):
     }
     global_epoch = 0
 
-    # -----------------------------------------------------------------------------
     # Epoch-0 baseline BEFORE any optimizer update.
     # This is useful when checking whether train/validation losses start on the same
     # scale.  The stochastic training loss/retrieval fields are NaN because no
     # training epoch has happened yet.
-    # -----------------------------------------------------------------------------
     print("=" * 84)
     print("EPOCH-0 COMPARABLE LOSS BASELINE (before training)")
     print("=" * 84)
@@ -456,9 +451,7 @@ def train_cycles(runtime):
     )
     print()
 
-    # ----------------------------
     # Cycle 1
-    # ----------------------------
     global_epoch, history, best_state = run_phase(
         "cycle-1",
         cfg.phase1_epochs,
@@ -480,9 +473,7 @@ def train_cycles(runtime):
     )
     print(f"Saved cycle-1 checkpoint: {cfg.phase1_checkpoint}")
 
-    # ----------------------------
     # Cycle 2
-    # ----------------------------
     if cfg.phase2_epochs > 0 and (cfg.run_until_epoch is None or global_epoch < cfg.run_until_epoch):
         for param_group in optimizer.param_groups:
             param_group["lr"] = cfg.phase2_max_lr
@@ -497,9 +488,7 @@ def train_cycles(runtime):
             best_state,
         )
 
-    # ----------------------------
     # Final checkpoint
-    # ----------------------------
     final_row = history[-1]
     final_metrics = {
         "train_supcon_loss": float(final_row["train_supcon_loss"]),
@@ -581,7 +570,7 @@ class TrainingRuntime:
 
 
 def prepare_runtime(cfg, *, device, use_amp):
-    """Original discovery/loader/model order, including the initial sample read.
+    """Discovery, loader and model setup in a fixed order, including the initial sample read.
 
     Final-mode test files are indexed here but are only read in finish_training.
     """
@@ -647,7 +636,7 @@ def prepare_runtime(cfg, *, device, use_amp):
     )
     train_loss_loader = DataLoader(train_eval_dataset, batch_sampler=train_sampler, **common)
     val_loss_loader = DataLoader(eval_dataset, batch_sampler=eval_sampler, **common)
-    # v08 L656 consumes augmentation randomness before model initialization.
+    # Augmentation randomness is consumed here, before model initialization.
     (example_views, _) = train_dataset[0]
     expected = (1, 3, cfg.sequence_length, 17)
     if any(tuple(view.shape) != expected for view in example_views):
@@ -697,7 +686,7 @@ def finish_training(runtime, training, *, plots=True):
     validate_checkpoint_config(checkpoint, cfg)
     runtime.model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     selected_epoch = int(checkpoint["epoch"])
-    # v08 L1665–1672: evaluation-side loss, then train-side loss, then full Rank-1.
+    # Order: evaluation-side loss, then train-side loss, then full Rank-1.
     eval_loss = runtime.loss(runtime.val_loss_loader, f"Selected {cfg.eval_label} SupCon")
     train_loss = runtime.loss(runtime.train_loss_loader, "Selected train SupCon")
     embeddings = runtime.embeddings(runtime.val_rank1_loader, f"Selected {cfg.eval_label} Rank-1")

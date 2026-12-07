@@ -1,4 +1,4 @@
-"""Training-history plots extracted from version 08, lines 1487–1627."""
+"""Training-history plots."""
 
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def plot_training_history(history, cfg):
     plt.close(fig)
     print(f"Saved training optimization loss curve: {training_optimization_loss_path}")
 
-    # 1b) All three loss curves on ONE axis (requested for the meeting slide).
+    # 1b) All three loss curves on ONE axis.
     # The optimization loss is the stochastic loss seen by the optimizer
     # (model.train(), random augmentation, shuffled batches).  The two eval
     # losses share the same fixed P x K batches and deterministic preprocessing.
@@ -121,7 +121,7 @@ def plot_training_history(history, cfg):
     plt.close(fig)
     print(f"Saved three-curve loss figure: {all_losses_path}")
 
-    # 2) Retain previous secondary training retrieval curve
+    # 2) Secondary training retrieval curve
     fig = plt.figure(figsize=(9, 5.5))
     plt.plot(epochs, train_retrieval * 100.0, label="Train retrieval accuracy")
     if cfg.phase2_epochs > 0:

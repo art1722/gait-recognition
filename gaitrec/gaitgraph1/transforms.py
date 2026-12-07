@@ -1,4 +1,4 @@
-"""Version-08 transforms with explicit configuration and upstream dependencies."""
+"""Training and evaluation transforms with explicit configuration and upstream dependencies."""
 
 from __future__ import annotations
 

@@ -1,7 +1,6 @@
-"""HRNet COCO-17 -> OUMVLP-18 adapter, clip preparation and embedding (V3 cells 8, 11, 15, 27).
+"""HRNet COCO-17 -> OUMVLP-18 adapter, clip preparation and embedding.
 
-Unchanged logic; ``src`` (official modules) and ``sequence_length`` are explicit arguments
-instead of notebook globals.
+``src`` (official modules) and ``sequence_length`` are explicit arguments.
 """
 
 from __future__ import annotations
@@ -73,7 +72,7 @@ def embed_batch(src, model, features, sequence_length, tta=True):
         return F.normalize(embedding, p=2, dim=1).cpu().numpy()
 
 
-# ---- official CASIA-B reference: COCO-17 graph, no adapter (V3 cell 27) ----
+# ---- official CASIA-B reference: COCO-17 graph, no adapter ----
 
 
 def prepare_casia_b_clip(src, raw, sequence_length):
@@ -117,7 +116,7 @@ def embed_casia_b_batch(src, model, features, sequence_length, tta=True):
 
 
 def run_input_checks(src, sequence_length):
-    """Deterministic adapter and release-packing checks (V3 cell 15). Raises on failure."""
+    """Deterministic adapter and release-packing checks. Raises on failure."""
     probe = np.zeros((65, 17, 3), dtype=np.float32)
     for t in range(len(probe)):
         probe[t, :, 0] = 10 + np.arange(17) + 2 * t
@@ -144,7 +143,7 @@ def run_input_checks(src, sequence_length):
 
 
 def input_pipeline_rows(sequence_length, mode, train_subjects, eval_subjects, train_conditions=("nm",)):
-    """Human-readable pipeline table (V3 cell 15)."""
+    """Human-readable pipeline table."""
     target = (
         "CASIA-B HRNet, NM only"
         if list(train_conditions) == ["nm"]
