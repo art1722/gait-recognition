@@ -143,10 +143,12 @@ def test_player_settings_reach_every_player(service):
         "dark": False,
         "loop": True,
         "follow": False,
+        "sides": True,
     }
     app.toggle(key="player-dark").set_value(True)
     app.toggle(key="player-loop").set_value(False)
-    app.toggle(key="player-follow").set_value(True).run()
+    app.toggle(key="player-follow").set_value(True)
+    app.toggle(key="player-sides").set_value(False).run()
     settings = player_settings(app)
-    assert settings and all(s["dark"] and not s["loop"] and s["follow"] for s in settings)
+    assert settings and all(s["dark"] and not s["loop"] and s["follow"] and not s["sides"] for s in settings)
     assert len(settings[0]["frames"]) == 30 and len(settings[0]["frames"][0]) == 17

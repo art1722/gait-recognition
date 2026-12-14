@@ -69,8 +69,9 @@ def show_skeleton(skeleton: np.ndarray, title: str, height: int = 420) -> None:
         "dark": st.session_state.get("player-dark", False),
         "loop": st.session_state.get("player-loop", True),
         "follow": st.session_state.get("player-follow", False),
+        "sides": st.session_state.get("player-sides", True),
     }
-    st.iframe(PLAYER.replace("__PLAYER_DATA__", json.dumps(data)), height=height + 50)
+    st.iframe(PLAYER.replace("__PLAYER_DATA__", json.dumps(data)), height=height + 56)
 
 
 def read_upload(upload) -> list:
@@ -210,6 +211,7 @@ with st.sidebar:
     st.markdown(f"[Swagger UI]({public_url}/docs)")
     st.subheader("Skeleton player")
     st.toggle("Black background", key="player-dark")
+    st.toggle("Colour left and right limbs", value=True, key="player-sides")
     st.toggle("Loop", value=True, key="player-loop")
     st.toggle("Follow the walker", key="player-follow", help="Keep the person centred, so zooming in stays on them.")
 

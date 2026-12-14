@@ -111,7 +111,7 @@ Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http
 
 | Area | What it shows |
 |---|---|
-| Sidebar | API status, each model's status, embedding size, precision, device, checkpoint epoch and hash; registry size; Swagger link; skeleton player settings (black background, loop, follow the walker) |
+| Sidebar | API status, each model's status, embedding size, precision, device, checkpoint epoch and hash; registry size; Swagger link; skeleton player settings (black background, left/right limb colours, loop, follow the walker) |
 | Registry tab | Register a person from files in `data_root` or uploaded `.npy`/`.json` skeletons; register a group of CASIA-B subjects with one clip each; list, inspect and delete registered people |
 | Query tab | Pick a skeleton and the models, then compare the ranked people side by side, with the closest registered clip of each model |
 
@@ -120,7 +120,7 @@ Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http
 - For CASIA-B files, the true subject is read from the path. A match is marked correct or incorrect only when that subject was registered when the query ran. A query that is itself a registered clip is flagged as a self-match.
 - The person ID follows the chosen subject until it is typed over. Deleting needs a new confirmation for each person.
 - Distances rank people within one model; they are not comparable between models.
-- Skeletons play at 25 fps with left and right limbs in different colours. Zoom with the mouse wheel or the −/+ buttons, drag to move, and Reset to fit. With "Follow the walker", the view stays centred on the person.
+- Skeletons play at 25 fps, with left and right limbs in different colours or, with that setting off, in one colour. Zoom with the mouse wheel or the −/+ buttons, drag to move, and Reset to fit. With "Follow the walker", the view stays centred on the person.
 - In a drop-down, typed text only filters the options: press Enter or click an option to choose it.
 
 ## Settings
