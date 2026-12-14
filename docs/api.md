@@ -99,6 +99,27 @@ Response:
 
 The values above show the format only.
 
+## Streamlit client
+
+`apps/api_demo/app.py` is a browser client for the API. It runs next to the API and only calls its endpoints.
+
+```bash
+python -m streamlit run apps/api_demo/app.py --theme.base light --client.toolbarMode viewer
+```
+
+Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http://127.0.0.1:8000`).
+
+| Area | What it shows |
+|---|---|
+| Sidebar | API status, each model's status, embedding size, precision, device, checkpoint epoch and hash; registry size; Swagger link |
+| Registry tab | Register a person from files in `data_root` or uploaded `.npy`/`.json` skeletons; register a group of CASIA-B subjects with one clip each; list, inspect and delete registered people |
+| Query tab | Pick a skeleton and the models, then compare the ranked people side by side, with the closest registered clip of each model |
+
+- Files in the CASIA-B layout (`075/nm-01/090/090.pkl`) are picked by subject, sequence and view; other folders are searched by name.
+- Group registration lists each person as ready, already registered, registered with a different clip (skipped) or missing, before registering.
+- For CASIA-B files, the true subject is read from the path. A match is marked correct or incorrect only when that subject is registered. A query that is itself a registered clip is flagged as a self-match.
+- Distances rank people within one model; they are not comparable between models.
+
 ## Settings
 
 `configs/api/local.yaml` (paths relative to the repository root):
@@ -124,7 +145,12 @@ The values above show the format only.
 
 ## Running in Docker
 
-One image (`Dockerfile`, Python 3.13, CPU-only PyTorch) runs the API; `docker-compose.yml` starts it.
+One image (`Dockerfile`, Python 3.13, CPU-only PyTorch) runs both the API and the Streamlit client; `docker-compose.yml` starts them together.
+
+| Container | Host address | Command |
+|---|---|---|
+| `api` | `http://127.0.0.1:8000` | `python -m gaitrec.api --config configs/api/docker.yaml --host 0.0.0.0` |
+| `demo` | `http://127.0.0.1:8501` | Streamlit, calling the API at `http://api:8000`; starts once the API is ready |
 
 The image holds code and dependencies only. Data, checkpoints, official sources and the registry are mounted from the host:
 
@@ -140,12 +166,12 @@ The image holds code and dependencies only. Data, checkpoints, official sources 
 1. Prepare `checkpoints/` and `external/` as in Running locally, steps 2–3.
 2. To use another folder of skeletons, create `.env` next to `docker-compose.yml` with `GAIT_DATA_DIR=<folder>`.
 3. From the repository root: `docker compose up --build`
-4. Open Swagger UI at `http://127.0.0.1:8000/docs`.
+4. Open the client at `http://127.0.0.1:8501` and Swagger UI at `http://127.0.0.1:8000/docs`.
 5. Stop with `Ctrl+C`, or `docker compose down`. The registry stays in `registry/`.
 
 - The container is marked healthy only when `/health` reports `"status": "ready"`.
 - Ports are published on `127.0.0.1` only, because the API has no authentication.
-- `GAIT_API_PORT` in `.env` changes the host port.
+- `GAIT_API_PORT` and `GAIT_DEMO_PORT` in `.env` change the host ports; the client's Swagger link follows `GAIT_API_PORT`.
 - A registry written by a local run is reused by the container, and the reverse. Do not run both against the same `registry/` at the same time.
 
 ## Limits

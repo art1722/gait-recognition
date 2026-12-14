@@ -124,7 +124,7 @@ On Colab, open `notebooks/gg2_colab.ipynb`; it calls the same pipeline.
 ```bash
 python -m pip install -r requirements-api.txt
 python -m gaitrec.api --config configs/api/local.yaml
-python -m streamlit run apps/api_demo/app.py
+python -m streamlit run apps/api_demo/app.py --theme.base light --client.toolbarMode viewer
 ```
 
 In Docker (API on port 8000, demo on port 8501; details: `docs/api.md`, Running in Docker):
