@@ -4,6 +4,7 @@ import dataclasses
 import json
 import os
 import pickle
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -179,7 +180,11 @@ def test_unknown_or_unsafe_files(service, bad):
 def test_symlink_out_of_data_root_is_rejected(tmp_path, service):
     outside = tmp_path / "outside.npy"
     np.save(outside, np.zeros((30, 17, 3), dtype=np.float32))
-    (service.settings.data_root / "escape.npy").symlink_to(outside)
+    try:
+        (service.settings.data_root / "escape.npy").symlink_to(outside)
+    except OSError as exc:
+        pytest.skip(f"Symlinks unavailable on this host: {exc}")
+    assert "escape.npy" not in service.files()["files"]
     with pytest.raises(KeyError):
         service.load_file("escape.npy")
 
@@ -314,6 +319,30 @@ def test_oversized_file_is_rejected(tmp_path, settings_file):
     )
     with pytest.raises(ValueError, match="larger than"):
         service.load_file("075/nm-01/090/090.pkl")
+
+
+def test_health_answers_while_a_registration_is_embedding(service):
+    release, entered = threading.Event(), threading.Event()
+    worker = service.states["gaitgraph2"].worker
+    original = worker.embed
+
+    def slow_embed(skeletons):
+        entered.set()
+        release.wait(10)
+        return original(skeletons)
+
+    worker.embed = slow_embed
+    registering = threading.Thread(target=service.register, args=("075",), kwargs={"files": ["075/nm-01/090/090.pkl"]})
+    registering.start()
+    assert entered.wait(5)
+    answered = []
+    checking = threading.Thread(target=lambda: answered.append(service.health()))
+    checking.start()
+    checking.join(2)
+    release.set()
+    registering.join(10)
+    assert answered and answered[0]["registry"]["persons"] == 0
+    assert [p["person_id"] for p in service.persons()] == ["075"]
 
 
 def test_not_ready_model(settings_file):

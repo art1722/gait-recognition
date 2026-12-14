@@ -97,12 +97,15 @@ class GaitService:
             with self.registry.lock:
                 stored = self.registry.vectors(state.key)
                 missing = [k for k in self.registry.clip_keys() if k not in stored]
-                batch = state.spec.batch_size
-                for start in range(0, len(missing), batch):
-                    keys = missing[start : start + batch]
-                    vectors = state.worker.embed([self.registry.skeleton(k) for k in keys])
-                    self.registry.store_vectors(state.key, dict(zip(keys, vectors)))
-                state.status = "ready"
+            batch = state.spec.batch_size
+            for start in range(0, len(missing), batch):
+                with self.registry.lock:
+                    current = set(self.registry.clip_keys())
+                    keys = [k for k in missing[start : start + batch] if k in current]
+                    skeletons = [self.registry.skeleton(k) for k in keys]
+                if keys:
+                    self.registry.store_vectors(state.key, dict(zip(keys, state.worker.embed(skeletons))))
+            state.status = "ready"
         except Exception as exc:
             state.status = "error"
             state.error = f"{type(exc).__name__}: {exc}"
@@ -149,7 +152,9 @@ class GaitService:
     def files(self, prefix: str = "", offset: int = 0, limit: int = 500) -> dict:
         root = self.settings.data_root.resolve()
         names = sorted(
-            p.relative_to(root).as_posix() for p in root.rglob("*") if p.suffix in SKELETON_SUFFIXES and p.is_file()
+            p.relative_to(root).as_posix()
+            for p in root.rglob("*")
+            if p.suffix in SKELETON_SUFFIXES and p.is_file() and p.resolve().is_relative_to(root)
         )
         names = [n for n in names if n.startswith(prefix)]
         return {"files": names[offset : offset + limit], "offset": offset, "total": len(names)}
@@ -158,12 +163,15 @@ class GaitService:
         path = self.resolve_file(relative)
         if path.stat().st_size > self.settings.max_file_mb * 1024 * 1024:
             raise ValueError(f"File is larger than {self.settings.max_file_mb:g} MB: {relative}")
-        if path.suffix == ".pkl":
-            values = load_skeleton(path)
-        elif path.suffix == ".npy":
-            values = np.load(path, allow_pickle=False)
-        else:
-            values = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            if path.suffix == ".pkl":
+                values = load_skeleton(path)
+            elif path.suffix == ".npy":
+                values = np.load(path, allow_pickle=False)
+            else:
+                values = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ValueError(f"Cannot read skeleton file {relative}: {type(exc).__name__}: {exc}") from exc
         return validate_skeleton(values, self.settings.max_frames)
 
     def _probe(self, file: str | None, skeleton: Any) -> tuple[np.ndarray, str]:
@@ -179,13 +187,12 @@ class GaitService:
         if (files is None) == (skeletons is None) or not (files or skeletons):
             raise ValueError("Give a non-empty list of files or skeletons")
         clips = [self._probe(f, None) for f in files] if files else [self._probe(None, s) for s in skeletons]
-        with self.registry.lock:
-            for model_id in self.states:
-                self.ready(model_id)
-            if person_id in self.registry.persons:
-                raise FileExistsError(f"Person already registered: {person_id}")
-            vectors = {s.key: list(s.worker.embed([array for array, _ in clips])) for s in self.states.values()}
-            return self.registry.add(person_id, [(source, array) for array, source in clips], vectors)
+        for model_id in self.states:
+            self.ready(model_id)
+        if person_id in self.registry.persons:
+            raise FileExistsError(f"Person already registered: {person_id}")
+        vectors = {s.key: list(s.worker.embed([array for array, _ in clips])) for s in self.states.values()}
+        return self.registry.add(person_id, [(source, array) for array, source in clips], vectors)
 
     def persons(self) -> list[dict]:
         with self.registry.lock:

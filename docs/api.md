@@ -36,8 +36,9 @@ Client ──HTTP──▶ FastAPI app (gaitrec.api.app)
   |---|---|
   | `index.json` | People, the source of each clip and its frame count |
   | `skeletons/<person_id>/*.npy` | The registered skeletons |
-  | `embeddings/<model>_<settings hash>.npz` | Embeddings per model; the hash covers the checkpoint, the GaitGraph-1 config, sequence length, TTA, normalisation and precision |
+  | `embeddings/<model>_<settings hash>.npz` | Embeddings per model; the hash covers the checkpoint, the GaitGraph-1 config, sequence length, TTA, normalisation, precision and preprocessing version |
 
+  `index.json` is written last. A registration or deletion that fails while writing leaves the registry as it was; files left by a failed registration are never listed.
   On restart the registry is reloaded. If any of those settings changes, the stored skeletons are embedded again.
   Run one API process per `registry_dir`. To keep an experiment apart from everyday registrations, start the API with a settings file that points `registry_dir` to another folder.
 - **Inputs.** A file path relative to `data_root` (`.pkl` HRNet arrays, `.npy` or `.json`), or a JSON array in the request.
@@ -60,7 +61,7 @@ All paths start with `/api/v1`. Interactive documentation: `http://127.0.0.1:800
 | POST | `/query` | Rank registered people for one sequence |
 
 Status codes: 404 unknown model, file or person; 409 model not ready, empty registry or person already registered; 422 invalid input.
-`/health` always answers 200 while the process runs; read its `status` field for readiness.
+`/health` always answers 200 while the process runs; read its `status` field for readiness. Long registrations do not delay it.
 
 **Register** (`person_id`: 1–64 letters, digits, `-` or `_`; 1–50 clips; give `files` or `skeletons`, not both):
 
@@ -139,6 +140,7 @@ The image holds code and dependencies only. Data, checkpoints, official sources 
 4. Open Swagger UI at `http://127.0.0.1:8000/docs`.
 5. Stop with `Ctrl+C`, or `docker compose down`. The registry stays in `registry/`.
 
+- The container is marked healthy only when `/health` reports `"status": "ready"`.
 - Ports are published on `127.0.0.1` only, because the API has no authentication.
 - `GAIT_API_PORT` in `.env` changes the host port.
 - A registry written by a local run is reused by the container, and the reverse. Do not run both against the same `registry/` at the same time.
@@ -148,4 +150,6 @@ The image holds code and dependencies only. Data, checkpoints, official sources 
 - Input is skeleton sequences only; the API does not run a pose estimator on video.
 - Closed-set: every query returns the nearest registered person, even if the walker was never registered.
 - No authentication: run on `127.0.0.1` or a trusted network only.
+- `max_file_mb` limits files read from `data_root`. Request bodies are not limited; JSON skeletons are checked against `max_frames` after they are received.
+- `/files` scans `data_root` on every call; very large folders make it slower.
 - CPU and GPU embeddings can differ slightly in floating point.
