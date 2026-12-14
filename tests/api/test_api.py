@@ -495,3 +495,15 @@ def test_registered_clips_are_identified_and_retrievable(service):
     assert client.get("/api/v1/registry/persons/076/clips/" + ids[0]).status_code == 404
     assert client.get("/api/v1/registry/persons/075/clips/../index").status_code in (404, 422)
     assert client.get("/api/v1/registry/persons/075/clips/NOT-HEX").status_code == 422
+
+
+def test_index_pointing_to_a_missing_skeleton_refuses_to_start(settings_file, service):
+    register_four(service)
+    service.close()
+    root = service.settings.registry_dir
+    victim = next((root / "skeletons" / "076").glob("*.npy"))
+    victim.unlink()
+    remaining = sorted(p for p in root.rglob("*") if p.is_file())
+    with pytest.raises(ValueError, match="missing"):
+        GaitService(load_settings(settings_file), worker_factory=FakeWorker)
+    assert sorted(p for p in root.rglob("*") if p.is_file()) == remaining

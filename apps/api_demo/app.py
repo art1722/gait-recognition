@@ -174,12 +174,17 @@ def pick_skeletons(key: str, files: list[str], casia: dict, multiple: bool, sequ
                 paths = [st.selectbox("File", options, key=f"{key}-file")] if options else []
         paths = [p for p in paths if p]
         if paths:
-            chosen.update(
-                request={"files": paths} if multiple else {"file": paths[0]},
-                preview=file_skeleton(st.session_state.api_url, paths[0]),
-                label=paths[0],
-                paths=paths,
-            )
+            try:
+                preview = file_skeleton(st.session_state.api_url, paths[0])
+            except Exception as exc:
+                st.error(f"Cannot use {paths[0]}: {exc}")
+            else:
+                chosen.update(
+                    request={"files": paths} if multiple else {"file": paths[0]},
+                    preview=preview,
+                    label=paths[0],
+                    paths=paths,
+                )
     else:
         uploads = st.file_uploader(
             "Skeleton (T, 17, 3): x, y, confidence",
@@ -258,7 +263,10 @@ with registry_tab:
     with left:
         st.subheader("Register a person")
         picked = pick_skeletons("register", files, casia, multiple=True, sequence="nm-01")
-        person_id = st.text_input("Person ID", value=picked["subject"] or "", key="register-person")
+        if st.session_state.get("register-person-for") != picked["subject"]:
+            st.session_state["register-person"] = picked["subject"] or ""
+            st.session_state["register-person-for"] = picked["subject"]
+        person_id = st.text_input("Person ID", key="register-person")
         if st.button("Register", type="primary", disabled=not picked["request"] or not person_id, key="register"):
             try:
                 with st.spinner("Embedding with every model…"):
@@ -283,7 +291,7 @@ with registry_tab:
             )
             view = high.selectbox("View", [f"{v:03d}" for v in range(0, 181, 18)], index=5, key="group-view")
             plan = []
-            for subject in subjects[subjects.index(first) : subjects.index(last) + 1]:
+            for subject in [f"{n:03d}" for n in range(int(first), int(last) + 1)]:
                 path = casia.get(subject, {}).get(sequence, {}).get(view)
                 existing = registered.get(subject)
                 if path is None:
@@ -363,13 +371,19 @@ with registry_tab:
             )
         with remove:
             doomed = st.selectbox("Delete a person", list(registered), key="delete-person")
+            if st.session_state.get("delete-confirm-for") != doomed:
+                st.session_state["delete-confirm"] = False
+                st.session_state["delete-confirm-for"] = doomed
             confirm = st.checkbox(f"Yes, delete {doomed} and their stored data", key="delete-confirm")
             if st.button("Delete", disabled=not confirm, key="delete"):
                 try:
                     api("DELETE", f"/registry/persons/{doomed}")
-                    flash(f"Deleted {doomed}")
                 except Exception as exc:
                     st.error(str(exc))
+                else:
+                    st.session_state["delete-confirm-for"] = None
+                    registered_skeleton.clear()
+                    flash(f"Deleted {doomed}")
 
 with query_tab:
     left, right = st.columns([1, 2])
@@ -399,6 +413,7 @@ with query_tab:
             "label": probe["label"],
             "path": probe["paths"][0] if probe["paths"] else None,
             "truth": probe["subject"] if probe["paths"] and CASIA_PATH.match(probe["paths"][0]) else None,
+            "registered": sorted(registered),
             "results": results,
         }
 
@@ -406,8 +421,11 @@ with query_tab:
     if last:
         st.subheader(f"Query: {last['label']}")
         truth = last["truth"]
-        if truth is not None and truth not in registered:
-            st.warning(f"Subject {truth} (from the file path) is not registered, so correctness is not shown.")
+        known = set(last["registered"])
+        if truth is not None and truth not in known:
+            st.warning(
+                f"Subject {truth} (from the file path) was not registered at query time, so correctness is not shown."
+            )
         columns = st.columns(len(last["results"]))
         predictions = {}
         for column, (model_id, entry) in zip(columns, last["results"].items()):
@@ -420,7 +438,7 @@ with query_tab:
                 top = result["matches"][0]
                 predictions[model_id] = result["predicted_person"]
                 verdict = ""
-                if truth is not None and truth in registered:
+                if truth is not None and truth in known:
                     verdict = " ✅" if result["predicted_person"] == truth else f" ❌ (true: {truth})"
                 st.metric("Predicted person", result["predicted_person"] + verdict)
                 if last["path"] is not None and top["closest_clip"] == last["path"]:
@@ -436,7 +454,12 @@ with query_tab:
                 st.dataframe(
                     pd.DataFrame(result["matches"])[["rank", "person_id", "distance", "closest_clip"]], hide_index=True
                 )
+                still_registered = any(
+                    c["clip_id"] == top["clip_id"] for c in registered.get(top["person_id"], {}).get("clips", [])
+                )
                 try:
+                    if not still_registered:
+                        raise KeyError(top["clip_id"])
                     closest = registered_skeleton(st.session_state.api_url, top["person_id"], top["clip_id"])
                 except Exception:
                     st.caption("The closest clip is no longer registered.")

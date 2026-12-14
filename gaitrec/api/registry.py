@@ -36,6 +36,9 @@ class Registry:
                 ) from exc
             if values.get("format") != REGISTRY_FORMAT:
                 raise ValueError(f"Unsupported registry format in {index}: {values.get('format')}")
+            problem = self._index_problem(persons)
+            if problem:
+                raise ValueError(f"{index} is not valid: {problem}. Restore or fix it; no files were changed.")
             self.persons = persons
         elif any(p.is_file() for folder in ("skeletons", "embeddings") for p in (self.root / folder).rglob("*")):
             raise ValueError(
@@ -48,6 +51,26 @@ class Registry:
             self._prune()
         except Exception:
             log.warning("Registry cleanup failed in %s", self.root, exc_info=True)
+
+    def _index_problem(self, persons) -> str | None:
+        if not isinstance(persons, dict):
+            return "persons is not a mapping"
+        for person_id, person in persons.items():
+            clips = person.get("clips") if isinstance(person, dict) else None
+            if not PERSON_ID.match(str(person_id)) or not isinstance(clips, list) or not clips:
+                return f"person {person_id!r} has no clips"
+            for clip in clips:
+                key = clip.get("key") if isinstance(clip, dict) else None
+                if (
+                    not isinstance(key, str)
+                    or "/" not in key
+                    or self.owner(key) != person_id
+                    or not re.match(CLIP_ID_PATTERN, self.clip_id(key))
+                ):
+                    return f"person {person_id!r} has an invalid clip entry"
+                if not (self.root / "skeletons" / f"{key}.npy").is_file():
+                    return f"the skeleton of clip {key} is missing"
+        return None
 
     def clip_keys(self) -> list[str]:
         with self.lock:

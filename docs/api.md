@@ -39,7 +39,7 @@ Client ──HTTP──▶ FastAPI app (gaitrec.api.app)
   | `embeddings/<model>_<settings hash>.npz` | Embeddings per model; the hash covers the checkpoint, the GaitGraph-1 config, sequence length, TTA, normalisation, precision and preprocessing version |
 
   `index.json` is written last and is the record of who is registered. A registration or deletion that fails while writing leaves the registry as it was.
-  A new `registry_dir` starts with an empty `index.json`. If stored skeletons or embeddings exist without `index.json`, or `index.json` cannot be read, the API refuses to start and changes no files; restore `index.json`, or move the folder away to start a new registry. Restoring an older `index.json` removes the people registered after it at the next start.
+  A new `registry_dir` starts with an empty `index.json`. If stored skeletons or embeddings exist without `index.json`, or `index.json` cannot be read or is not valid (a person without clips, or a clip whose skeleton file is missing), the API refuses to start and changes no files; restore `index.json`, or move the folder away to start a new registry. Restoring an older `index.json` removes the people registered after it at the next start.
   Deleting a person removes their skeletons and their embeddings from every file in `embeddings/`, including files of earlier model settings. Files that `index.json` does not reference, such as those left by a failed or interrupted registration, are removed after the failure or at the next start.
   On restart the registry is reloaded. If any of those settings changes, the stored skeletons are embedded again.
   Run one API process per `registry_dir`. To keep an experiment apart from everyday registrations, start the API with a settings file that points `registry_dir` to another folder.
@@ -117,7 +117,8 @@ Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http
 
 - Files in the CASIA-B layout (`075/nm-01/090/090.pkl`) are picked by subject, sequence and view; other folders are searched by name.
 - Group registration lists each person as ready, already registered, registered with a different clip (skipped) or missing, before registering.
-- For CASIA-B files, the true subject is read from the path. A match is marked correct or incorrect only when that subject is registered. A query that is itself a registered clip is flagged as a self-match.
+- For CASIA-B files, the true subject is read from the path. A match is marked correct or incorrect only when that subject was registered when the query ran. A query that is itself a registered clip is flagged as a self-match.
+- The person ID follows the chosen subject until it is typed over. Deleting needs a new confirmation for each person.
 - Distances rank people within one model; they are not comparable between models.
 
 ## Settings
