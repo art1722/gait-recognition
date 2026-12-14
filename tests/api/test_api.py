@@ -1,5 +1,7 @@
-"""API service and endpoints with an in-process fake model on a small synthetic NM split."""
+"""API service and endpoints with an in-process fake model on a small synthetic CASIA-B-style folder."""
 
+import dataclasses
+import json
 import os
 import pickle
 from pathlib import Path
@@ -12,19 +14,18 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
 from gaitrec.api.app import create_app
-from gaitrec.api.service import GaitService, NotReadyError
+from gaitrec.api.registry import Registry
+from gaitrec.api.service import EmptyRegistryError, GaitService, NotReadyError
 from gaitrec.api.settings import REPO_ROOT, load_settings
-from gaitrec.gaitgraph1.evaluate import evaluate_casia_b_rank1
-from gaitrec.gaitgraph2.evaluate import rank1_nm
 
-VIEWS = [f"{v:03d}" for v in range(0, 181, 18)]
-SEQUENCES = [f"nm-{i:02d}" for i in range(1, 7)]
-DEV_EVAL = [f"{i:03d}" for i in range(60, 75)]
+VIEWS = ["000", "090", "180"]
+SEQUENCES = ["nm-01", "nm-05"]
+SUBJECTS = ["075", "076", "077", "078"]
 
 
-def write_split(root, subjects=DEV_EVAL):
+def write_folder(root):
     rng = np.random.default_rng(0)
-    for subject in subjects:
+    for subject in SUBJECTS:
         for sequence in SEQUENCES:
             for view in VIEWS:
                 frames = 40 + int(rng.integers(0, 30))
@@ -36,19 +37,22 @@ def write_split(root, subjects=DEV_EVAL):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("wb") as stream:
                     pickle.dump(skeleton, stream)
+    np.save(root / "visitor.npy", np.full((30, 17, 3), 0.5, dtype=np.float32))
+    (root / "notes.txt").write_text("not a skeleton")
 
 
 class FakeWorker:
     calls = 0
+    sha = "fake"
 
     def __init__(self, spec, device, threads):
         self.spec = spec
 
     def wait_ready(self):
-        return {"approach": self.spec.approach, "embedding_dim": 2, "checkpoint_sha256": "fake"}
+        return {"approach": self.spec.approach, "embedding_dim": 2, "checkpoint_sha256": FakeWorker.sha}
 
     def embed(self, skeletons):
-        FakeWorker.calls += 1
+        FakeWorker.calls += len(skeletons)
         return np.stack([[s[:, :, 0].mean(), 0.01 * s[:, :, 1].mean()] for s in skeletons]).astype(np.float32)
 
     def close(self):
@@ -57,11 +61,10 @@ class FakeWorker:
 
 @pytest.fixture
 def settings_file(tmp_path):
-    write_split(tmp_path / "data")
+    write_folder(tmp_path / "data")
     values = {
         "data_root": str(tmp_path / "data"),
-        "split": "dev",
-        "cache_dir": str(tmp_path / "cache"),
+        "registry_dir": str(tmp_path / "registry"),
         "device": "cpu",
         "max_frames": 500,
         "models": {
@@ -69,7 +72,7 @@ def settings_file(tmp_path):
                 "approach": "gaitgraph1",
                 "checkpoint": "x.pth",
                 "config": "configs/gaitgraph1/smoke.yaml",
-                "split": "dev",
+                "split": "final",
             },
             "gaitgraph2": {"approach": "gaitgraph2", "checkpoint": "x.pt", "assets_dir": "external/gaitgraph2_v0.1"},
         },
@@ -79,19 +82,31 @@ def settings_file(tmp_path):
     return path
 
 
-@pytest.fixture
-def service(settings_file):
+def started(settings_file):
     service = GaitService(load_settings(settings_file), worker_factory=FakeWorker)
     service.start(wait=True)
+    return service
+
+
+@pytest.fixture
+def service(settings_file):
+    FakeWorker.sha = "fake"
+    service = started(settings_file)
     yield service
     service.close()
 
 
+def register_four(service):
+    for subject in SUBJECTS:
+        service.register(subject, files=[f"{subject}/nm-01/090/090.pkl"])
+
+
 def test_committed_settings_load():
     settings = load_settings(REPO_ROOT / "configs/api/local.yaml")
-    assert settings.split == "final" and set(settings.models) == {"gaitgraph1", "gaitgraph2"}
-    assert settings.models["gaitgraph1"].config == REPO_ROOT / "configs/gaitgraph1/gaitgraph_300_100.yaml"
+    assert set(settings.models) == {"gaitgraph1", "gaitgraph2"}
+    assert settings.models["gaitgraph1"].config == REPO_ROOT / "configs/gaitgraph1/final/gg1_final_300_100_b32.yaml"
     assert settings.data_root == (REPO_ROOT / "../data/CASIA-B_HRNet").resolve()
+    assert settings.registry_dir == REPO_ROOT / "registry"
 
 
 def test_docker_settings_match_local_except_container_paths():
@@ -105,130 +120,187 @@ def test_docker_settings_match_local_except_container_paths():
 
 def test_settings_reject_unknown_keys(tmp_path, settings_file):
     values = yaml.safe_load(settings_file.read_text())
-    values["models"]["gaitgraph2"]["sequence_lenght"] = 60
+    values["cache_dir"] = "results/api_cache"
     bad = tmp_path / "bad.yaml"
     bad.write_text(yaml.safe_dump(values))
-    with pytest.raises(ValueError, match="sequence_lenght"):
+    with pytest.raises(ValueError, match="cache_dir"):
         load_settings(bad)
 
 
-def test_split_index_and_cache_reuse(settings_file, service):
-    assert len(service.records) == 15 * 66 and len(service.gallery) == 15 * 44
-    assert all(m["status"] == "ready" for m in service.models())
-    before = FakeWorker.calls
-    again = GaitService(load_settings(settings_file), worker_factory=FakeWorker)
-    again.start(wait=True)
-    assert FakeWorker.calls == before
-    assert np.array_equal(again.states["gaitgraph2"].embeddings, service.states["gaitgraph2"].embeddings)
+def test_startup_is_ready_with_empty_registry(service):
+    health = service.health()
+    assert {m: v["status"] for m, v in health["models"].items()} == {"gaitgraph1": "ready", "gaitgraph2": "ready"}
+    assert health["registry"] == {"persons": 0, "clips": 0}
+    with pytest.raises(EmptyRegistryError):
+        service.query("gaitgraph1", file="075/nm-05/000/000.pkl")
 
 
-def test_identify_dataset_probe_follows_cross_view_protocol(service):
-    result = service.identify("gaitgraph2", "061/nm-05/090", top_k=3)
-    assert result["predicted_subject"] == "061" and result["correct"]
-    assert all(m["view"] != "090" for m in result["matches"])
-    assert result["gallery_size"] == 15 * 4 * 10
-    one_view = service.identify("gaitgraph2", "061/nm-05/090", top_k=1, gallery_view="018")
-    assert one_view["matches"][0]["view"] == "018" and one_view["gallery_size"] == 15 * 4
+def test_files_lists_only_skeletons_and_filters_by_prefix(service):
+    listing = service.files()
+    assert listing["total"] == len(SUBJECTS) * len(SEQUENCES) * len(VIEWS) + 1
+    assert "notes.txt" not in listing["files"] and "visitor.npy" in listing["files"]
+    assert service.files(prefix="076/nm-05/")["files"] == [f"076/nm-05/{v}/{v}.pkl" for v in VIEWS]
+    limited = service.files(limit=2)
+    assert len(limited["files"]) == 2 and limited["truncated"]
+    assert service.load_file("visitor.npy").shape == (30, 17, 3)
 
 
-def test_gallery_probe_does_not_match_itself(service):
-    result = service.identify("gaitgraph1", "062/nm-01/036", top_k=50, exclude_same_view=False)
-    assert "062/nm-01/036" not in {m["clip_id"] for m in result["matches"]}
-
-
-def test_upload_and_enrolment(service):
-    skeleton = service.skeleton("063/nm-06/144")
-    upload = service.identify("gaitgraph2", skeleton=skeleton.tolist(), top_k=1)
-    assert upload["predicted_subject"] == "063" and upload["probe"]["source"] == "upload"
-    enrollment = service.enroll("gaitgraph2", "visitor", skeleton.tolist())
-    again = service.identify("gaitgraph2", skeleton=skeleton.tolist(), top_k=1)
-    assert again["matches"][0]["subject"] == "visitor"
-    assert again["matches"][0]["enrollment_id"] == enrollment["id"]
-    assert service.identify("gaitgraph1", skeleton=skeleton.tolist(), top_k=1)["matches"][0]["enrollment_id"] is None
-    service.delete_enrollment("gaitgraph2", enrollment["id"])
-    assert service.enrollments("gaitgraph2") == []
-
-
-@pytest.mark.parametrize("bad", ["../../etc/passwd", "001/nm-05/090", "061/bg-01/090", "061/nm-05/091", ""])
-def test_unknown_or_unsafe_clip_ids(service, bad):
+@pytest.mark.parametrize("bad", ["../registry/index.json", "/etc/passwd", "notes.txt", "075/nm-09/000/000.pkl", ""])
+def test_unknown_or_unsafe_files(service, bad):
     with pytest.raises(KeyError):
-        service.identify("gaitgraph2", bad)
+        service.load_file(bad)
+
+
+def test_register_then_query_only_registered_people(service):
+    register_four(service)
+    result = service.query("gaitgraph2", file="077/nm-05/180/180.pkl", top_k=3)
+    assert result["predicted_person"] == "077"
+    assert [m["rank"] for m in result["matches"]] == [1, 2, 3]
+    assert result["matches"][0]["closest_clip"] == "077/nm-01/090/090.pkl"
+    assert result["registered_persons"] == 4 and result["registered_clips"] == 4
+    assert result["probe"] == {"source": "077/nm-05/180/180.pkl", "frames": result["probe"]["frames"]}
+
+
+def test_person_score_is_closest_registered_clip(service):
+    service.register("075", files=["075/nm-01/000/000.pkl", "075/nm-01/180/180.pkl"])
+    service.register("076", files=["076/nm-01/090/090.pkl"])
+    result = service.query("gaitgraph1", file="075/nm-05/180/180.pkl", top_k=5)
+    assert [m["person_id"] for m in result["matches"]] == ["075", "076"]
+    assert result["matches"][0]["closest_clip"] == "075/nm-01/180/180.pkl"
+    assert result["registered_persons"] == 2 and result["registered_clips"] == 3
+
+
+def test_register_upload_and_duplicate_and_delete(service):
+    skeleton = service.load_file("078/nm-05/000/000.pkl").tolist()
+    created = service.register("visitor-1", skeletons=[skeleton])
+    assert created["person_id"] == "visitor-1" and created["clips"][0]["source"] == "upload"
+    assert service.query("gaitgraph2", skeleton=skeleton, top_k=1)["predicted_person"] == "visitor-1"
+    with pytest.raises(FileExistsError):
+        service.register("visitor-1", files=["075/nm-01/090/090.pkl"])
+    service.delete_person("visitor-1")
+    assert service.persons() == []
+    with pytest.raises(KeyError):
+        service.delete_person("visitor-1")
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"person_id": "../x", "files": ["075/nm-01/090/090.pkl"]},
+        {"person_id": "ok"},
+        {"person_id": "ok", "files": []},
+        {"person_id": "ok", "files": ["075/nm-01/090/090.pkl"], "skeletons": [np.zeros((5, 17, 3)).tolist()]},
+    ],
+)
+def test_register_validation(service, kwargs):
+    with pytest.raises(ValueError):
+        service.register(**kwargs)
+    assert service.persons() == []
 
 
 @pytest.mark.parametrize(
     "bad", [np.zeros((10, 18, 3)), np.zeros((0, 17, 3)), np.zeros((501, 17, 3)), np.full((10, 17, 3), np.nan)]
 )
 def test_upload_validation(service, bad):
+    service.register("075", files=["075/nm-01/090/090.pkl"])
     with pytest.raises(ValueError):
-        service.embed("gaitgraph2", skeleton=bad.tolist())
+        service.query("gaitgraph2", skeleton=bad.tolist())
+
+
+def test_registry_survives_restart_without_reembedding(settings_file, service):
+    register_four(service)
+    service.close()
+    before = FakeWorker.calls
+    again = started(settings_file)
+    assert FakeWorker.calls == before
+    assert [p["person_id"] for p in again.persons()] == SUBJECTS
+    assert again.query("gaitgraph1", file="076/nm-05/000/000.pkl")["predicted_person"] == "076"
+    again.close()
+
+
+def test_new_checkpoint_reembeds_stored_skeletons(settings_file, service):
+    register_four(service)
+    service.close()
+    FakeWorker.sha = "other"
+    before = FakeWorker.calls
+    again = started(settings_file)
+    assert FakeWorker.calls == before + 2 * len(SUBJECTS)
+    assert again.query("gaitgraph2", file="078/nm-05/090/090.pkl")["predicted_person"] == "078"
+    again.close()
+
+
+def test_reregistering_a_deleted_person_ignores_old_vectors(settings_file, service):
+    service.register("075", files=["075/nm-01/090/090.pkl"])
+    service.register("077", files=["077/nm-01/090/090.pkl"])
+    service.delete_person("075")
+    service.register("075", files=["076/nm-01/090/090.pkl"])
+    assert Registry(service.settings.registry_dir).persons["075"]["clips"][0]["source"] == "076/nm-01/090/090.pkl"
+    result = service.query("gaitgraph1", file="076/nm-05/000/000.pkl", top_k=5)
+    assert result["predicted_person"] == "075" and result["registered_clips"] == 2
 
 
 def test_not_ready_model(settings_file):
     service = GaitService(load_settings(settings_file), worker_factory=FakeWorker)
     with pytest.raises(NotReadyError):
-        service.identify("gaitgraph2", "061/nm-05/090")
+        service.query("gaitgraph2", file="075/nm-05/090/090.pkl")
 
 
-def test_evaluate_uses_shared_rank1(service):
-    result = service.evaluate("gaitgraph1")
-    expected = rank1_nm(service.states["gaitgraph1"].embeddings, service.records)
-    assert result["nm_rank1_percent"] == expected["mean"] == 100.0
-    assert list(result["by_probe_view"]) == VIEWS
-
-
-def test_shared_rank1_equals_gaitgraph1_nm_rank1():
-    rng = np.random.default_rng(3)
-    records = [{"subject": s, "sequence": q, "view": v} for s in DEV_EVAL for q in SEQUENCES for v in VIEWS]
-    embeddings = rng.normal(size=(len(records), 8)).astype(np.float32)
-    shared = rank1_nm(embeddings, records)
-    keyed = {(int(r["subject"]), 0, int(r["sequence"][-1]), int(r["view"])): e for r, e in zip(records, embeddings)}
-    with np.errstate(invalid="ignore"), pytest.warns(RuntimeWarning):
-        own = evaluate_casia_b_rank1(keyed)
-    assert np.allclose(shared["by_probe"], own["rank1_by_view"][0] * 100)
-    assert np.isclose(shared["mean"], own["rank1_means"][0] * 100)
+def test_missing_data_root_is_rejected(tmp_path, settings_file):
+    values = yaml.safe_load(settings_file.read_text())
+    values["data_root"] = str(tmp_path / "absent")
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump(values))
+    with pytest.raises(ValueError, match="data_root"):
+        GaitService(load_settings(bad), worker_factory=FakeWorker)
 
 
 def test_http_endpoints(service):
     client = TestClient(create_app(service, start=False))
     base = "/api/v1"
-    assert client.get(f"{base}/health").json()["models"] == {"gaitgraph1": "ready", "gaitgraph2": "ready"}
-    assert [m["id"] for m in client.get(f"{base}/models").json()] == ["gaitgraph1", "gaitgraph2"]
-    assert client.get(f"{base}/models/gaitgraph2").json()["status"] == "ready"
-    assert client.get(f"{base}/models/nope").status_code == 404
-    assert len(client.get(f"{base}/clips", params={"role": "probe", "subject": "061"}).json()["clips"]) == 22
-    assert client.get(f"{base}/clips/061/nm-05/090").json()["shape"][1:] == [17, 3]
-    assert client.get(f"{base}/clips/001/nm-05/090").status_code == 404
-    body = client.post(
-        f"{base}/models/gaitgraph2/identifications", json={"clip_id": "061/nm-05/090", "top_k": 2}
-    ).json()
-    assert body["correct"] and len(body["matches"]) == 2
-    embedding = client.post(f"{base}/models/gaitgraph1/embeddings", json={"clip_id": "061/nm-05/090"}).json()
-    assert embedding["dimension"] == 2
-    assert client.post(f"{base}/models/gaitgraph2/identifications", json={}).status_code == 422
-    assert client.post(f"{base}/models/nope/identifications", json={"clip_id": "061/nm-05/090"}).status_code == 404
-    assert client.post(f"{base}/models/gaitgraph2/embeddings", json={"skeleton": [[[1, 2, 3]]]}).status_code == 422
-    assert client.get(f"{base}/models/gaitgraph2/evaluation").json()["nm_rank1_percent"] == 100.0
+    health = client.get(f"{base}/health").json()
+    assert health["models"]["gaitgraph2"]["status"] == "ready" and health["registry"]["persons"] == 0
+    assert client.get(f"{base}/files", params={"prefix": "075/nm-01/"}).json()["total"] == len(VIEWS)
+    assert client.get(f"{base}/files/075/nm-05/090/090.pkl").json()["shape"][1:] == [17, 3]
+    assert client.get(f"{base}/files/../registry/index.json").status_code == 404
+    query = {"model": "gaitgraph2", "file": "075/nm-05/000/000.pkl"}
+    assert client.post(f"{base}/query", json=query).status_code == 409
 
-    skeleton = client.get(f"{base}/clips/063/nm-06/144").json()["skeleton"]
-    created = client.post(f"{base}/models/gaitgraph2/enrollments", json={"label": "visitor", "skeleton": skeleton})
-    assert created.status_code == 201
-    location = created.headers["location"]
-    assert location == f"{base}/models/gaitgraph2/enrollments/{created.json()['id']}"
-    assert client.get(location).json()["label"] == "visitor"
-    assert [e["id"] for e in client.get(f"{base}/models/gaitgraph2/enrollments").json()] == [created.json()["id"]]
-    assert client.delete(location).status_code == 204
-    assert client.get(location).status_code == 404
-    assert client.delete(location).status_code == 404
+    created = client.post(f"{base}/registry/persons", json={"person_id": "075", "files": ["075/nm-01/090/090.pkl"]})
+    assert created.status_code == 201 and created.json()["clips"][0]["source"] == "075/nm-01/090/090.pkl"
+    duplicate = client.post(f"{base}/registry/persons", json={"person_id": "075", "files": ["075/nm-01/000/000.pkl"]})
+    assert duplicate.status_code == 409
+    skeleton = client.get(f"{base}/files/076/nm-01/090/090.pkl").json()["skeleton"]
+    assert (
+        client.post(f"{base}/registry/persons", json={"person_id": "076", "skeletons": [skeleton]}).status_code == 201
+    )
+    assert [p["person_id"] for p in client.get(f"{base}/registry/persons").json()] == ["075", "076"]
+
+    body = client.post(f"{base}/query", json={**query, "top_k": 2}).json()
+    assert body["predicted_person"] == "075" and len(body["matches"]) == 2
+    assert client.post(f"{base}/query", json={"model": "gaitgraph2"}).status_code == 422
+    assert client.post(f"{base}/query", json={**query, "model": "nope"}).status_code == 404
+    bad_skeleton = {"model": "gaitgraph1", "skeleton": [[[1, 2, 3]]]}
+    assert client.post(f"{base}/query", json=bad_skeleton).status_code == 422
+    assert client.post(f"{base}/registry/persons", json={"person_id": "a b", "files": ["x"]}).status_code == 422
+    assert client.post(f"{base}/registry/persons", json={"person_id": "x", "files": ["no.pkl"]}).status_code == 404
+
+    assert client.delete(f"{base}/registry/persons/075").status_code == 204
+    assert client.delete(f"{base}/registry/persons/075").status_code == 404
+    assert json.loads(client.get(f"{base}/health").content)["registry"] == {"persons": 1, "clips": 1}
 
 
 @pytest.mark.skipif(not os.environ.get("GAIT_API_TEST_CONFIG"), reason="Set GAIT_API_TEST_CONFIG to real API settings")
-def test_real_models_load_and_identify():
-    service = GaitService(load_settings(Path(os.environ["GAIT_API_TEST_CONFIG"])))
+def test_real_models_register_and_query(tmp_path):
+    settings = load_settings(Path(os.environ["GAIT_API_TEST_CONFIG"]))
+    settings = dataclasses.replace(settings, registry_dir=tmp_path / "registry")
+    service = GaitService(settings)
     try:
         service.start(wait=True)
-        for model in service.models():
+        for model in service.health()["models"].values():
             assert model["status"] == "ready", model["error"]
-            probe = service.clips(role="probe")[0]["clip_id"]
-            assert service.identify(model["id"], probe)["matches"]
+        service.register("075", files=["075/nm-01/090/090.pkl"])
+        service.register("076", files=["076/nm-01/090/090.pkl"])
+        for model_id in service.states:
+            assert service.query(model_id, file="075/nm-05/090/090.pkl")["matches"]
     finally:
         service.close()

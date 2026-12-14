@@ -1,11 +1,6 @@
 # Relative paths are resolved from the repository root.
 data_root: ../data/CASIA-B_HRNet
-split: final
-known_missing_clips:
-- 094/nm-01/000/000.pkl
-- 094/nm-03/000/000.pkl
-- 109/nm-01/144/144.pkl
-cache_dir: results/api_cache
+registry_dir: registry
 device: auto
 torch_threads: 4
 max_frames: 2000
@@ -13,7 +8,7 @@ models:
   gaitgraph1:
     approach: gaitgraph1
     checkpoint: checkpoints/gaitgraph1/model.pth
-    config: configs/gaitgraph1/gaitgraph_300_100.yaml
+    config: configs/gaitgraph1/final/gg1_final_300_100_b32.yaml
     split: final
     gaitgraph_repo: external/GaitGraph
     batch_size: 16

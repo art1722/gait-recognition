@@ -18,7 +18,7 @@ REQUIRED_MODEL_KEYS = {
     "gaitgraph1": {"approach", "checkpoint", "config", "split"},
     "gaitgraph2": {"approach", "checkpoint", "assets_dir"},
 }
-TOP_KEYS = {"data_root", "split", "known_missing_clips", "cache_dir", "device", "torch_threads", "max_frames", "models"}
+TOP_KEYS = {"data_root", "registry_dir", "device", "torch_threads", "max_frames", "models"}
 
 
 def resolve(path: str | Path, root: Path = REPO_ROOT) -> Path:
@@ -46,10 +46,8 @@ class ModelSpec:
 @dataclass(frozen=True)
 class Settings:
     data_root: Path
-    split: str
     models: dict[str, ModelSpec]
-    known_missing_clips: tuple[str, ...] = ()
-    cache_dir: Path = field(default_factory=lambda: REPO_ROOT / "results/api_cache")
+    registry_dir: Path = field(default_factory=lambda: REPO_ROOT / "registry")
     device: str = "auto"
     torch_threads: int = 4
     max_frames: int = 2000
@@ -94,8 +92,6 @@ def load_settings(path: str | Path, root: Path = REPO_ROOT) -> Settings:
     unknown = set(values) - TOP_KEYS
     if unknown:
         raise ValueError(f"Unknown API settings: {sorted(unknown)}")
-    if values.get("split") not in {"dev", "final"}:
-        raise ValueError("split must be dev or final")
     if values.get("device", "auto") not in {"auto", "cpu", "cuda"}:
         raise ValueError("device must be auto, cpu or cuda")
     models = values.get("models") or {}
@@ -106,10 +102,8 @@ def load_settings(path: str | Path, root: Path = REPO_ROOT) -> Settings:
             raise ValueError(f"Invalid model id: {model_id}")
     return Settings(
         data_root=resolve(values["data_root"], root),
-        split=values["split"],
         models={str(k): _model_spec(str(k), v or {}, root) for k, v in models.items()},
-        known_missing_clips=tuple(values.get("known_missing_clips") or ()),
-        cache_dir=resolve(values.get("cache_dir", "results/api_cache"), root),
+        registry_dir=resolve(values.get("registry_dir", "registry"), root),
         device=values.get("device", "auto"),
         torch_threads=int(values.get("torch_threads", 4)),
         max_frames=int(values.get("max_frames", 2000)),
