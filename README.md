@@ -1,76 +1,45 @@
 # gait-recognition
 
-Skeleton-based gait recognition on **CASIA-B HRNet** keypoints (NECTEC IPU/AINRG).
-The repository compares two pose-based approaches under one evaluation protocol.
+Skeleton-based gait recognition on **CASIA-B** HRNet poses, with a registry API for identifying people by their walk.
+The repository trains and evaluates two graph-convolutional approaches under one protocol and serves both through FastAPI and a Streamlit demo.
 
-| Approach | Package | Model | Training |
-|---|---|---|---|
-| **GaitGraph-1** | `gaitrec.gaitgraph1` | ResGCN-N39-R8, 17 COCO joints | From scratch on CASIA-B |
-| **GaitGraph2 transfer** | `gaitrec.gaitgraph2` | ResGCN-N51-R4, OUMVLP AlphaPose checkpoint (17 → 18 joints) | AdaBN on training clips, then partial fine-tuning of the last two blocks + head |
+| Approach | Package | Network | Input | Training |
+|---|---|---|---|---|
+| **GaitGraph** | `gaitrec.gaitgraph1` | ResGCN-N39-R8 | 17 COCO joints, joint stream | All parameters from random initialisation on CASIA-B |
+| **GaitGraph2** | `gaitrec.gaitgraph2` | ResGCN-N51-R4 | 17 → 18 joints (neck added), joint, velocity and bone streams | Official OUMVLP-Pose (AlphaPose) checkpoint, AdaBN on CASIA-B training clips, then fine-tuning of the last two blocks and the embedding head |
 
 Both approaches map a skeleton sequence of shape `(T, 17, 3)` (x, y, confidence) to an embedding.
-Identification is nearest-neighbour retrieval against a gallery.
+A person is identified by the nearest gallery embedding (Euclidean distance).
+
+## Results
+
+Cross-view Rank-1 (%) on the final split (subjects 075–124), mean ± sample SD over seeds 0, 1 and 2.
+
+| Model | Checkpoint | NM (%) | BG (%) | CL (%) |
+|---|---|---:|---:|---:|
+| GaitGraph, batch size 32 | `gaitgraph_final.pth`, epoch 400 | **89.12 ± 0.95** | **75.78 ± 1.73** | **66.71 ± 1.81** |
+| GaitGraph2, A2 augmentation | `alphapose/last.pt`, epoch 200 | 67.18 ± 0.08 | 52.32 ± 0.12 | 41.46 ± 0.22 |
+
+| | GaitGraph | GaitGraph2 |
+|---|---:|---:|
+| Parameters | 319,530 | 765,278 (269,728 fine-tuned) |
+| Embedding size after test-time augmentation | 128 | 384 |
 
 ## Evaluation protocol
 
-- **Data:** CASIA-B HRNet poses, 124 subjects, 11 views (000°–180°).
-- **Gallery / probe:** NM-01–04 gallery, NM-05–06 probes; same-view pairs excluded.
-- **Metric:** cross-view Rank-1, averaged over views.
-- **Splits:**
+- **Data:** CASIA-B HRNet poses, 124 subjects, 11 views (0°–180° in 18° steps), conditions NM, BG and CL.
+- **Gallery:** NM-01 to NM-04. **Probes:** NM-05/06, BG-01/02, CL-01/02.
+- **Metric:** cross-view Rank-1. Same-view pairs are excluded; scores are averaged over gallery views, then over probe views.
+- **Splits** (subject-disjoint):
 
-| Mode | Train IDs | Evaluation IDs |
-|---|---|---|
-| `dev` | 001–059 | 060–074 |
-| `final` | 001–074 | 075–124 |
-
-Recipes are selected on `dev`; `final` results are reported once per predeclared recipe.
-
-## Results: GaitGraph2 transfer, final NM Rank-1
-
-| Recipe | NM Rank-1 (%) |
-|---|---:|
-| Frozen OUMVLP checkpoint + AdaBN | 42.66 |
-| A0: fine-tuned, 200 epochs, baseline augmentation | 61.19 |
-| A1: A0 + official-repo spatial augmentation | 63.47 |
-| A2: A0 + spatial augmentation, joint/point noise ×10 | **70.29** |
-
-Seed 0, epoch-200 checkpoint, IDs 075–124. Augmentation recipes: `docs/experiments/`.
-
-## Repository layout
-
-```
-gaitrec/
-  gaitgraph1/        GaitGraph-1: data, transforms, model, training, evaluation, inference
-  gaitgraph2/        GaitGraph2 transfer: assets, features, AdaBN, training, evaluation, plots
-  api/               FastAPI service serving both approaches
-apps/
-  api_demo/          Streamlit client for the API
-configs/
-  api/               API settings (data root, checkpoints)
-  gaitgraph1/        GaitGraph-1 presets
-  gaitgraph2/        platform presets (gg2_lanta.yaml, gg2_colab.yaml)
-    dev/  final/     committed experiment configs (one YAML per run)
-    smoke/           short plumbing runs
-    archive/         superseded 60-epoch augmentation presets
-slurm/
-  gaitgraph2/        job runner, submit helpers; dev/ final/ smoke/ checks/ archive/ wrappers
-scripts/
-  gaitgraph1/        train.py, evaluate.py, synthetic smoke data
-  gaitgraph2/        gg2_run.py, asset fetch, dev-epoch resolver, synthetic smoke data
-tests/
-  gaitgraph1/  gaitgraph2/
-notebooks/           Colab runner for GaitGraph2
-analysis/            result analysis scripts
-docs/                experiment notes and paper notes
-legacy/              earlier single-file GaitGraph-1 scripts
-external/            official GaitGraph / GaitGraph2 sources and weights (not committed)
-```
-
-Each Slurm wrapper in `slurm/gaitgraph2/<group>/` runs the YAML with the same name in `configs/gaitgraph2/<group>/`.
+| Mode | Training subjects | Evaluation subjects | Use |
+|---|---|---|---|
+| `dev` | 001–059 | 060–074 (validation) | Choosing settings |
+| `final` | 001–074 | 075–124 (test) | Reported results, large-sample training (LT) protocol |
 
 ## Setup
 
-Local development uses **Python 3.13** (`.python-version`); the package supports 3.10–3.13.
+Python **3.10–3.13** (3.13 recommended; FastAPI/pydantic fail to import on some 3.14 builds). GaitGraph2 needs **PyTorch ≥ 2.6**.
 
 ```powershell
 py -3.13 -m venv .venv
@@ -80,60 +49,97 @@ python -m pip install -r requirements-api.txt
 python -m pip install -e .
 ```
 
-On Linux/macOS: `python3.13 -m venv .venv` and `source .venv/bin/activate`.
+On Linux or macOS, create the environment with `python3.13 -m venv .venv` and activate it with `source .venv/bin/activate`.
 
-| File | Contents |
+| File | Needed for |
 |---|---|
 | `requirements.txt` | Training, evaluation and tests |
 | `requirements-api.txt` | API and Streamlit demo |
-| `requirements-evaluation.txt` | Official-repository evaluation scripts |
+| `requirements-evaluation.txt` | Running the official repositories' evaluation scripts |
 
-- GaitGraph2 needs **PyTorch ≥ 2.6** (restricted checkpoint loading).
-- Python 3.14 is not supported yet: FastAPI/pydantic fail to import on some 3.14 builds.
-- Official sources and weights live in `external/` and are not committed.
-  - GaitGraph-1: clone the official repository to `external/GaitGraph`, or pass `--gaitgraph-repo`.
-  - GaitGraph2: `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1` downloads v0.1 and verifies SHA-256 hashes.
+### Data and external assets
 
-## Running
+None of these are committed.
 
-**GaitGraph-1**
+| Item | Location | How to get it |
+|---|---|---|
+| CASIA-B HRNet poses | `--data-root`, e.g. `../data/CASIA-B_HRNet` | Layout `<subject>/<condition>-<sequence>/<view>/<view>.pkl`, e.g. `076/nm-06/090/090.pkl`; each file holds a `(T, 17, 3)` array |
+| Official GaitGraph code | `external/GaitGraph` | Clone the [official repository](https://github.com/tteepe/GaitGraph), or pass `--gaitgraph-repo` |
+| Official GaitGraph2 v0.1 code and weights | `external/gaitgraph2_v0.1` | `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1` (downloads and verifies SHA-256 hashes) |
+| Trained checkpoints for the API | `checkpoints/gaitgraph1/model.pth`, `checkpoints/gaitgraph2/model.pt` | Copy from a training run; see `docs/api.md` |
+
+## Training and evaluation
+
+Every run writes to a new output folder; reusing a folder is refused.
+
+**GaitGraph**
 
 ```bash
-python scripts/gaitgraph1/train.py --config configs/gaitgraph1/gaitgraph_300_100.yaml --split dev --output-dir <new_run_dir> --data-root <CASIA-B_HRNet>
-python scripts/gaitgraph1/evaluate.py --checkpoint <run_dir>/gaitgraph_best_val_rank1.pth --split final --output-dir <new_eval_dir> --data-root <CASIA-B_HRNet>
+python scripts/gaitgraph1/train.py --config configs/gaitgraph1/final/gg1_final_300_100_b32.yaml --split final --output-dir <new_run_dir> --data-root <CASIA-B_HRNet>
+python scripts/gaitgraph1/evaluate.py --checkpoint <run_dir>/gaitgraph_final.pth --split final --output-dir <new_eval_dir> --data-root <CASIA-B_HRNet>
 ```
 
-**GaitGraph2 transfer**
+**GaitGraph2**
 
 ```bash
-python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/dev/gg2_dev200_aug_spatial10.yaml --print-config
-python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/dev/gg2_dev200_aug_spatial10.yaml
+python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.yaml --print-config
+python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.yaml
+python scripts/gaitgraph2/gg2_eval_conditions.py --config configs/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.yaml --checkpoints selected
 ```
 
-On LANTA, submit the matching wrapper from the repository root:
+Seeds 1 and 2 use the `_seed1` and `_seed2` configs in the same folders.
+
+**Speed and memory benchmark**
 
 ```bash
-sbatch slurm/gaitgraph2/dev/gg2_dev200_aug_spatial10.sh
-sbatch slurm/gaitgraph2/final/gg2_final200_aug_spatial10_full.sh
+python scripts/benchmark_models.py --approach gaitgraph1 --checkpoint <run_dir>/gaitgraph_final.pth --data-root <CASIA-B_HRNet> --output <benchmark.json>
+python scripts/benchmark_models.py --approach gaitgraph2 --checkpoint <run_dir>/alphapose/last.pt --data-root <CASIA-B_HRNet> --output <benchmark.json>
 ```
 
-On Colab, open `notebooks/gg2_colab.ipynb`; it calls the same pipeline.
-
-**API and demo** (details: `docs/api.md`)
+**On a Slurm cluster (LANTA)**, submit the wrapper with the same name as the config, from the repository root:
 
 ```bash
-python -m pip install -r requirements-api.txt
+sbatch slurm/gaitgraph1/final/gg1_final_300_100_b32.sh
+sbatch slurm/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.sh
+```
+
+`notebooks/gg2_colab.ipynb` runs the GaitGraph2 pipeline on Colab.
+
+## Registry API and demo
+
+The API registers people from one or more skeleton clips and identifies a query clip against everyone registered, with either model.
+Endpoints, configuration and error codes: [`docs/api.md`](docs/api.md).
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/health` | Model and registry status |
+| `GET /api/v1/files`, `/api/v1/files/{path}` | Browse skeleton files under the data root |
+| `POST /api/v1/registry/persons` | Register a person (both models embed the clips) |
+| `GET /api/v1/registry/persons` | List registered people |
+| `GET /api/v1/registry/persons/{id}/clips/{clip_id}` | Inspect a registered clip |
+| `DELETE /api/v1/registry/persons/{id}` | Remove a person |
+| `POST /api/v1/query` | Identify a clip with one model |
+
+**Locally** (API on port 8000, Swagger UI at `/docs`; demo on port 8501):
+
+```bash
 python -m gaitrec.api --config configs/api/local.yaml
 python -m streamlit run apps/api_demo/app.py --theme.base light --client.toolbarMode viewer
 ```
 
-In Docker (API on port 8000, demo on port 8501; details: `docs/api.md`, Running in Docker):
+**In Docker** (same ports, bound to 127.0.0.1; set `GAIT_DATA_DIR` if the data is not at `../data/CASIA-B_HRNet`):
 
 ```bash
 docker compose up --build
 ```
 
-**Tests**
+**Registry scenario check** against a running API (registers subjects 075–084 with one clip each, then queries their other clips):
+
+```bash
+python scripts/registry_scenario.py --api-url http://127.0.0.1:8000
+```
+
+## Tests
 
 ```bash
 python -m pytest -q tests
@@ -141,10 +147,32 @@ python -m pytest -q tests
 
 Tests that need the official GaitGraph2 assets are skipped when `external/gaitgraph2_v0.1` is absent.
 
-## Code versions
+## Repository layout
 
-| Tag / branch | Contents |
-|---|---|
-| `v2-gaitgraph1` | GaitGraph-1 package (now `gaitrec/gaitgraph1/`) |
-| V3 | GaitGraph2 Colab notebook (not in this repository) |
-| V4 | GaitGraph2 package (now `gaitrec/gaitgraph2/`); run folders and training fingerprints match V3 |
+```
+gaitrec/
+  gaitgraph1/      data, transforms, model, training, evaluation, inference
+  gaitgraph2/      official assets, features, AdaBN, training, evaluation, plots
+  api/             FastAPI service, registry and model workers
+apps/api_demo/     Streamlit client for the API
+configs/
+  gaitgraph1/      dev/ and final/ run configs
+  gaitgraph2/      dev/ and final/ run configs, platform presets
+  api/             local.yaml, docker.yaml
+scripts/           training, evaluation, asset download, benchmark, registry scenario
+slurm/             LANTA job wrappers matching the configs
+tests/             gaitgraph1/, gaitgraph2/, api/
+notebooks/         Colab runner for GaitGraph2
+docs/              API reference, experiment notes, paper notes
+```
+
+## References
+
+- T. Teepe, A. Khan, J. Gilg, F. Herzog, S. Hörmann and G. Rigoll, "GaitGraph: Graph Convolutional Network for Skeleton-Based Gait Recognition," *ICIP*, 2021, pp. 2314–2318. [Code](https://github.com/tteepe/GaitGraph)
+- T. Teepe, J. Gilg, F. Herzog, S. Hörmann and G. Rigoll, "Towards a Deeper Understanding of Skeleton-based Gait Recognition," *CVPR Workshops*, 2022, pp. 1569–1577. [Code](https://github.com/tteepe/GaitGraph2)
+
+The official code and pretrained weights are downloaded into `external/` and remain under their authors' licences.
+
+## Ownership
+
+Developed under a research contract with NECTEC (IPU/AINRG). NECTEC holds the copyright to this code. Contact the author before reusing it.
