@@ -152,3 +152,16 @@ def test_player_settings_reach_every_player(service):
     settings = player_settings(app)
     assert settings and all(s["dark"] and not s["loop"] and s["follow"] and not s["sides"] for s in settings)
     assert len(settings[0]["frames"]) == 30 and len(settings[0]["frames"][0]) == 17
+
+
+def test_subject_box_and_list_stay_in_step(service):
+    app = started()
+    app.selectbox(key="query-subject-list").select("077").run()
+    assert app.number_input(key="query-subject").value == 77
+    assert app.get("markdown") and any("077/nm-05" in t for t in texts(app.markdown))
+    app.number_input(key="query-subject").set_value(76).run()
+    assert app.selectbox(key="query-subject-list").value == "076"
+    app.selectbox(key="group-from-list").select("076").run()
+    assert app.number_input(key="group-to").value == 77
+    assert app.selectbox(key="group-to-list").value == "077"
+    assert app.selectbox(key="group-to-list").options == ["076", "077"]

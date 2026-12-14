@@ -96,10 +96,43 @@ def casia_index(files: list[str]) -> dict:
     return index
 
 
-def subject_input(label: str, subjects: list[str], key: str) -> int:
+def default_subject(subjects: list[str]) -> int:
     numbers = [int(s) for s in subjects]
-    default = DEFAULT_SUBJECT if DEFAULT_SUBJECT in numbers else numbers[0]
-    return st.number_input(label, numbers[0], numbers[-1], default, step=1, format="%03d", key=key)
+    return DEFAULT_SUBJECT if DEFAULT_SUBJECT in numbers else numbers[0]
+
+
+def copy_state(source: str, target: str, convert) -> None:
+    st.session_state[target] = convert(st.session_state[source])
+
+
+def set_subject(key: str, number: int) -> None:
+    st.session_state[key] = number
+    st.session_state[f"{key}-list"] = f"{number:03d}"
+
+
+def subject_input(label: str, low: int, high: int, key: str, default: int) -> int:
+    if key not in st.session_state:
+        set_subject(key, default)
+    typed, listed = st.columns([3, 1], vertical_alignment="bottom")
+    typed.number_input(
+        label,
+        low,
+        high,
+        step=1,
+        format="%03d",
+        key=key,
+        on_change=copy_state,
+        args=(key, f"{key}-list", lambda n: f"{n:03d}"),
+    )
+    listed.selectbox(
+        label,
+        [f"{n:03d}" for n in range(low, high + 1)],
+        key=f"{key}-list",
+        label_visibility="collapsed",
+        on_change=copy_state,
+        args=(f"{key}-list", key, int),
+    )
+    return st.session_state[key]
 
 
 def pick_skeletons(key: str, files: list[str], casia: dict, multiple: bool, sequence: str) -> dict:
@@ -107,7 +140,11 @@ def pick_skeletons(key: str, files: list[str], casia: dict, multiple: bool, sequ
     source = st.radio("Skeleton source", [FOLDER, UPLOAD], horizontal=True, key=f"{key}-source")
     if source == FOLDER:
         if casia:
-            subject = f"{subject_input('Subject', sorted(casia), f'{key}-subject'):03d}"
+            subjects = sorted(casia)
+            number = subject_input(
+                "Subject", int(subjects[0]), int(subjects[-1]), f"{key}-subject", default_subject(subjects)
+            )
+            subject = f"{number:03d}"
             if subject not in casia:
                 st.warning(f"No CASIA-B files for subject {subject}.")
                 return chosen
@@ -249,12 +286,14 @@ with registry_tab:
         with st.expander("Register a CASIA-B group (one clip per person)"):
             subjects = sorted(casia)
             low, high = st.columns(2)
+            top = int(subjects[-1])
             with low:
-                first = subject_input("From subject", subjects, "group-from")
+                first = subject_input("From subject", int(subjects[0]), top, "group-from", default_subject(subjects))
             if st.session_state.get("group-to-for") != first:
-                st.session_state["group-to"] = min(first + GROUP_SIZE - 1, int(subjects[-1]))
+                set_subject("group-to", min(first + GROUP_SIZE - 1, top))
                 st.session_state["group-to-for"] = first
-            last = high.number_input("To subject", first, int(subjects[-1]), step=1, format="%03d", key="group-to")
+            with high:
+                last = subject_input("To subject", first, top, "group-to", first)
             sequence = low.selectbox(
                 "Sequence", ["nm-01", "nm-02", "nm-03", "nm-04", "nm-05", "nm-06"], key="group-sequence"
             )

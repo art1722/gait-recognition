@@ -115,7 +115,7 @@ Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http
 | Registry tab | Register a person from files in `data_root` or uploaded `.npy`/`.json` skeletons; register a group of CASIA-B subjects with one clip each; list, inspect and delete registered people |
 | Query tab | Pick a skeleton and the models, then compare the ranked people side by side, with the closest registered clip of each model |
 
-- Files in the CASIA-B layout (`075/nm-01/090/090.pkl`) are picked by subject, sequence and view; other folders are searched by name. Subjects are typed as numbers and default to 075, the first test subject.
+- Files in the CASIA-B layout (`075/nm-01/090/090.pkl`) are picked by subject, sequence and view; other folders are searched by name. A subject is typed in a number box or picked from the list beside it, and defaults to 075, the first test subject.
 - Group registration defaults to subjects 075–084 (`nm-01`, view 090); the last subject moves with the first. It lists each person as ready, already registered, registered with a different clip (skipped) or missing, before registering.
 - For CASIA-B files, the true subject is read from the path. A match is marked correct or incorrect only when that subject was registered when the query ran. A query that is itself a registered clip is flagged as a self-match.
 - The person ID follows the chosen subject until it is typed over. Deleting needs a new confirmation for each person.
