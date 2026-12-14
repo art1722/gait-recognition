@@ -178,6 +178,19 @@ The image holds code and dependencies only. Data, checkpoints, official sources 
 - `GAIT_API_PORT` and `GAIT_DEMO_PORT` in `.env` change the host ports; the client's Swagger link follows `GAIT_API_PORT`.
 - A registry written by a local run is reused by the container, and the reverse. Do not run both against the same `registry/` at the same time.
 
+## Registry scenario
+
+`scripts/registry_scenario.py` checks a running API end to end over HTTP, locally or in Docker. It registers CASIA-B subjects 075–084 with one clip each (`nm-01`, view 090), queries every ready model with their `nm-05` and `nm-06` clips from all 11 views (220 queries per model), and reports rank-1 accuracy overall, for the registered view, across views, per sequence and per view, with a confusion matrix and HTTP latency.
+
+```powershell
+python scripts/registry_scenario.py --api-url http://127.0.0.1:8000
+```
+
+- The registry may be empty or already hold some of these people with the same clip; missing people are registered. Anyone else stops the run before any change.
+- Output goes to `results/registry_scenario/<UTC time>/` (git-ignored): `summary.md`, `summary.json`, `queries.csv` (one row per query) and `confusion_<model>.csv`.
+- `--subjects`, `--gallery-sequence`, `--gallery-view`, `--probe-sequences` (for example `bg-01 bg-02 cl-01 cl-02`), `--views` and `--models` change the scenario.
+- With one registered clip per person, the accuracy is not comparable to the CASIA-B cross-view protocol, which uses four gallery sequences per view.
+
 ## Limits
 
 - Input is skeleton sequences only; the API does not run a pose estimator on video.
