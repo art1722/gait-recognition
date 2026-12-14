@@ -55,7 +55,7 @@ All paths start with `/api/v1`. Interactive documentation: `http://127.0.0.1:800
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | `status` (`ready` when every model is ready, otherwise `starting` or `error`), each model's details, registry size |
-| GET | `/files?prefix=&offset=&limit=` | Skeleton files under `data_root`, sorted, one page at a time (`limit` up to 5,000) |
+| GET | `/files?prefix=&offset=&limit=&refresh=` | Skeleton files under `data_root`, sorted, one page at a time (`limit` up to 5,000); `refresh=true` scans the folder again |
 | GET | `/files/{path}` | One file's skeleton `(T, 17, 3)` |
 | POST | `/registry/persons` | Register a person (201) |
 | GET | `/registry/persons` | Registered people and their clips (`clip_id`, source, frames) |
@@ -142,6 +142,7 @@ Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http
 3. Stage the official sources: `external/GaitGraph` (GaitGraph-1) and `external/gaitgraph2_v0.1/source_v0.1.zip` (GaitGraph2).
 4. Edit `data_root` in `configs/api/local.yaml` if the skeleton folder is elsewhere.
 5. Start the API: `python -m gaitrec.api --config configs/api/local.yaml`
+   - If port 8000 is taken (for example by Splunk Web, whose default port is 8000), add `--port 8010` and start the client with `GAIT_API_URL=http://127.0.0.1:8010`.
 6. Check `GET /api/v1/health`: `status` should be `ready`.
 
 ## Running in Docker
@@ -181,5 +182,5 @@ The image holds code and dependencies only. Data, checkpoints, official sources 
 - Closed-set: every query returns the nearest registered person, even if the walker was never registered.
 - No authentication: run on `127.0.0.1` or a trusted network only.
 - `max_file_mb` limits files read from `data_root`. Request bodies are not limited; JSON skeletons are checked against `max_frames` after they are received.
-- `/files` scans `data_root` on every call; very large folders make it slower.
+- `data_root` is scanned once when the API starts and kept in memory. Files added later appear after `refresh=true` or the client's Refresh button.
 - CPU and GPU embeddings can differ slightly in floating point.

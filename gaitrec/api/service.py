@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,6 +80,8 @@ class GaitService:
         self.registry = Registry(settings.registry_dir)
         self.states = {model_id: ModelState(spec) for model_id, spec in settings.models.items()}
         self._threads: list[threading.Thread] = []
+        self._listing: list[str] | None = None
+        self._listing_lock = threading.Lock()
 
     def start(self, wait: bool = False) -> None:
         for state in self.states.values():
@@ -170,14 +173,30 @@ class GaitService:
             raise KeyError(f"Unknown skeleton file: {relative}")
         return path
 
-    def files(self, prefix: str = "", offset: int = 0, limit: int = 500) -> dict:
+    def _scan_files(self) -> list[str]:
         root = self.settings.data_root.resolve()
-        names = sorted(
-            p.relative_to(root).as_posix()
-            for p in root.rglob("*")
-            if p.suffix in SKELETON_SUFFIXES and p.is_file() and p.resolve().is_relative_to(root)
-        )
-        names = [n for n in names if n.startswith(prefix)]
+        names = []
+        for folder, _, entries in os.walk(root):
+            base = Path(folder)
+            for name in entries:
+                if not name.endswith(SKELETON_SUFFIXES):
+                    continue
+                path = base / name
+                if path.is_symlink() and not (path.resolve().is_relative_to(root) and path.resolve().is_file()):
+                    continue
+                names.append(path.relative_to(root).as_posix())
+        return sorted(names)
+
+    def refresh_files(self) -> None:
+        with self._listing_lock:
+            self._listing = self._scan_files()
+
+    def files(self, prefix: str = "", offset: int = 0, limit: int = 500) -> dict:
+        with self._listing_lock:
+            if self._listing is None:
+                self._listing = self._scan_files()
+            listing = self._listing
+        names = [n for n in listing if n.startswith(prefix)] if prefix else listing
         return {"files": names[offset : offset + limit], "offset": offset, "total": len(names)}
 
     def load_file(self, relative: str) -> np.ndarray:

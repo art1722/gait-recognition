@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, HTTPException, Path, Query, Response, status
@@ -61,6 +62,7 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
     async def lifespan(_app):
         if start:
             service.start()
+            threading.Thread(target=service.refresh_files, daemon=True).start()
         yield
         service.close()
 
@@ -77,7 +79,14 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
         return service.health()
 
     @router.get("/files", tags=["files"])
-    def list_files(prefix: str = "", offset: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=5000)):
+    def list_files(
+        prefix: str = "",
+        offset: int = Query(0, ge=0),
+        limit: int = Query(500, ge=1, le=5000),
+        refresh: bool = Query(False, description="Scan data_root again before listing"),
+    ):
+        if refresh:
+            service.refresh_files()
         return service.files(prefix, offset, limit)
 
     @router.get("/files/{path:path}", tags=["files"])

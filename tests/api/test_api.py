@@ -507,3 +507,12 @@ def test_index_pointing_to_a_missing_skeleton_refuses_to_start(settings_file, se
     with pytest.raises(ValueError, match="missing"):
         GaitService(load_settings(settings_file), worker_factory=FakeWorker)
     assert sorted(p for p in root.rglob("*") if p.is_file()) == remaining
+
+
+def test_file_listing_is_cached_until_refreshed(service):
+    before = service.files()["total"]
+    np.save(service.settings.data_root / "added.npy", np.zeros((5, 17, 3), dtype=np.float32))
+    assert service.files()["total"] == before
+    client = TestClient(create_app(service, start=False))
+    refreshed = client.get("/api/v1/files", params={"refresh": True, "prefix": "added"}).json()
+    assert refreshed["files"] == ["added.npy"] and service.files()["total"] == before + 1

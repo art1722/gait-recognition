@@ -244,6 +244,7 @@ with st.sidebar:
         else:
             st.info(f"**{model_id}**: {model['status']}")
     if st.button("Refresh", key="refresh"):
+        api("GET", "/files", params={"refresh": True, "limit": 1})
         all_files.clear()
         st.rerun()
     st.markdown(f"[Swagger UI]({public_url}/docs)")
