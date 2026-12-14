@@ -7,7 +7,7 @@ from demo_support import started, texts
 
 def test_person_follows_subject(service):
     app = started()
-    app.selectbox(key="register-subject").select("076").run()
+    app.number_input(key="register-subject").set_value(76).run()
     assert app.text_input(key="register-person").value == "076"
 
 
@@ -31,7 +31,7 @@ def test_delete_requires_fresh_consent_for_next_person(service):
 def test_no_retroactive_verdict(service):
     service.register("075", files=["075/nm-01/090/090.pkl"])
     app = started()
-    app.selectbox(key="query-subject").select("076").run()
+    app.number_input(key="query-subject").set_value(76).run()
     app.button(key="query").click().run()
     assert any("not registered" in t for t in texts(app.warning))
     app.button(key="group-register").click().run()
@@ -56,11 +56,11 @@ def test_deleted_match_animation_disappears(service):
     service.register("075", files=["075/nm-01/090/090.pkl"])
     app = started()
     app.button(key="query").click().run()
-    assert any("Closest registered clip: 075" in c.proto.spec for c in app.get("plotly_chart"))
+    assert any("Closest registered clip: 075" in t for t in texts(app.markdown))
     app.checkbox(key="delete-confirm").check().run()
     app.button(key="delete").click().run()
     assert not service.persons()
-    assert not any("Closest registered clip: 075" in c.proto.spec for c in app.get("plotly_chart"))
+    assert not any("Closest registered clip: 075" in t for t in texts(app.markdown))
 
 
 def test_invalid_empty_clip_list_does_not_erase_stored_files(service, tmp_path):
@@ -95,4 +95,4 @@ def test_picker_reaches_second_page(service, monkeypatch):
     monkeypatch.setattr(service, "files", page)
     app = started()
     assert len(offsets) >= 2
-    assert "077" in app.selectbox(key="query-subject").options
+    assert app.number_input(key="query-subject").max == 77

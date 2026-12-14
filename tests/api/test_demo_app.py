@@ -1,5 +1,7 @@
 """Streamlit demo against the real FastAPI app, with synthetic models on a small CASIA-B-style folder."""
 
+import json
+
 from demo_support import SUBJECTS, skeleton, started, texts
 
 
@@ -28,7 +30,7 @@ def test_register_then_delete_with_no_content_response(service):
 def test_group_registration_skips_and_warns(service):
     service.register("076", files=["076/nm-05/000/000.pkl"])
     app = started()
-    assert app.selectbox(key="group-from").value == "075" and app.selectbox(key="group-to").value == "077"
+    assert app.number_input(key="group-from").value == 75 and app.number_input(key="group-to").value == 77
     assert any("different clip" in t for t in texts(app.warning))
     app.button(key="group-register").click().run()
     assert not app.exception and not app.error
@@ -45,7 +47,7 @@ def test_query_compares_models_side_by_side(service):
     for subject in SUBJECTS:
         service.register(subject, files=[f"{subject}/nm-01/090/090.pkl"])
     app = started()
-    app.selectbox(key="query-subject").select("076")
+    app.number_input(key="query-subject").set_value(76)
     app.selectbox(key="query-sequence").select("nm-05")
     app.selectbox(key="query-view").select("180")
     app.button(key="query").click().run()
@@ -54,7 +56,7 @@ def test_query_compares_models_side_by_side(service):
     assert any("The models agree: 076" in t for t in texts(app.success))
     assert not any("Self-match" in t for t in texts(app.warning))
 
-    app.selectbox(key="query-subject").select("075")
+    app.number_input(key="query-subject").set_value(75)
     app.selectbox(key="query-sequence").select("nm-01")
     app.selectbox(key="query-view").select("090")
     app.button(key="query").click().run()
@@ -73,20 +75,19 @@ def test_query_result_survives_an_unrelated_rerun(service):
 def test_closest_uploaded_clip_is_shown(service):
     service.register("077", skeletons=[skeleton("077", "000").tolist(), skeleton("077", "180").tolist()])
     app = started()
-    app.selectbox(key="query-subject").select("077")
+    app.number_input(key="query-subject").set_value(77)
     app.selectbox(key="query-sequence").select("nm-05")
     app.selectbox(key="query-view").select("180")
     app.button(key="query").click().run()
     assert not app.exception and not app.error
-    specs = [c.proto.spec for c in app.get("plotly_chart")]
-    charts = [spec for spec in specs if "Closest registered clip: 077" in spec and "upload" in spec]
-    assert len(charts) == 2
+    titles = [t for t in texts(app.markdown) if "Closest registered clip: 077" in t and "upload" in t]
+    assert len(titles) == 2
 
 
 def test_unregistered_subject_shows_no_correctness(service):
     service.register("075", files=["075/nm-01/090/090.pkl"])
     app = started()
-    app.selectbox(key="query-subject").select("077")
+    app.number_input(key="query-subject").set_value(77)
     app.button(key="query").click().run()
     assert any("Subject 077" in t and "not registered" in t for t in texts(app.warning))
     assert all("✅" not in m.value and "❌" not in m.value for m in app.metric)
@@ -99,5 +100,53 @@ def test_typed_person_id_is_kept_until_the_subject_changes(service):
     assert app.text_input(key="register-person").value == "visitor-1"
     app.button(key="register").click().run()
     assert [p["person_id"] for p in service.persons()] == ["visitor-1"]
-    app.selectbox(key="register-subject").select("077").run()
+    app.number_input(key="register-subject").set_value(77).run()
     assert app.text_input(key="register-person").value == "077"
+
+
+def player_settings(app):
+    return [json.loads(f.proto.srcdoc.split("const DATA = ", 1)[1].split(";\n", 1)[0]) for f in app.get("iframe")]
+
+
+def test_group_range_follows_the_first_subject(service):
+    app = started()
+    app.number_input(key="group-from").set_value(76).run()
+    assert app.number_input(key="group-to").value == 77
+    assert app.number_input(key="group-to").min == 76
+    assert [row for row in app.dataframe[0].value["person"]] == ["076", "077"]
+
+
+def test_subject_without_files_is_reported(service, tmp_path):
+    (tmp_path / "data/076").rename(tmp_path / "absent")
+    app = started()
+    app.number_input(key="query-subject").set_value(76).run()
+    assert not app.exception
+    assert any("No CASIA-B files for subject 076" in t for t in texts(app.warning))
+    assert app.button(key="query").disabled
+
+
+def test_empty_upload_is_rejected(service):
+    app = started()
+    app.radio(key="query-source").set_value("Upload (.npy or .json)").run()
+    app.file_uploader(key="query-upload").upload("empty.json", b"[]", "application/json").run()
+    assert not app.exception
+    assert any("(T, 17, 3)" in t for t in texts(app.error))
+    assert app.button(key="query").disabled
+
+
+def test_player_settings_reach_every_player(service):
+    app = started()
+    assert player_settings(app)[0] | {"frames": None} == {
+        "frames": None,
+        "fps": 25,
+        "height": 420,
+        "dark": False,
+        "loop": True,
+        "follow": False,
+    }
+    app.toggle(key="player-dark").set_value(True)
+    app.toggle(key="player-loop").set_value(False)
+    app.toggle(key="player-follow").set_value(True).run()
+    settings = player_settings(app)
+    assert settings and all(s["dark"] and not s["loop"] and s["follow"] for s in settings)
+    assert len(settings[0]["frames"]) == 30 and len(settings[0]["frames"][0]) == 17

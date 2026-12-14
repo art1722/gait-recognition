@@ -7,31 +7,17 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import requests
 import streamlit as st
 
-COCO_EDGES = [
-    (0, 1),
-    (0, 2),
-    (1, 3),
-    (2, 4),
-    (5, 6),
-    (5, 7),
-    (7, 9),
-    (6, 8),
-    (8, 10),
-    (5, 11),
-    (6, 12),
-    (11, 12),
-    (11, 13),
-    (13, 15),
-    (12, 14),
-    (14, 16),
-]
+PLAYER = (Path(__file__).with_name("player.html")).read_text(encoding="utf-8")
+FPS = 25
+DEFAULT_SUBJECT = 75
+GROUP_SIZE = 10
 API_PREFIX = "/api/v1"
 CASIA_PATH = re.compile(r"^(\d{3})/((?:nm|bg|cl)-\d{2})/(\d{3})/\3\.pkl$")
 FOLDER, UPLOAD = "Data folder", "Upload (.npy or .json)"
@@ -73,56 +59,18 @@ def registered_skeleton(url: str, person_id: str, clip_id: str) -> np.ndarray:
     return np.asarray(api("GET", f"/registry/persons/{person_id}/clips/{clip_id}")["skeleton"], dtype=np.float32)
 
 
-def skeleton_figure(skeleton: np.ndarray, title: str, height: int = 420):
-    xy = skeleton[:, :, :2]
-    visible = xy[(xy[:, :, 0] != 0) | (xy[:, :, 1] != 0)]
-    if len(visible) == 0:
-        visible = xy.reshape(-1, 2)
-    low, high = visible.min(0), visible.max(0)
-    pad = 0.1 * (high - low).max() + 1
-
-    def traces(frame):
-        xs, ys = [], []
-        for a, b in COCO_EDGES:
-            if (frame[a, :2] != 0).any() and (frame[b, :2] != 0).any():
-                xs += [frame[a, 0], frame[b, 0], None]
-                ys += [frame[a, 1], frame[b, 1], None]
-        return [
-            go.Scatter(x=xs, y=ys, mode="lines", line=dict(width=3)),
-            go.Scatter(x=frame[:, 0], y=frame[:, 1], mode="markers", marker=dict(size=6)),
-        ]
-
-    figure = go.Figure(
-        data=traces(skeleton[0]), frames=[go.Frame(data=traces(f), name=str(i)) for i, f in enumerate(skeleton)]
-    )
-    figure.update_layout(
-        title=title,
-        height=height,
-        showlegend=False,
-        margin=dict(l=10, r=10, t=40, b=10),
-        xaxis=dict(range=[low[0] - pad, high[0] + pad], visible=False, scaleanchor="y"),
-        yaxis=dict(range=[high[1] + pad, low[1] - pad], visible=False),
-        updatemenus=[
-            dict(
-                type="buttons",
-                x=0,
-                y=0,
-                xanchor="left",
-                yanchor="top",
-                buttons=[
-                    dict(
-                        label="Play",
-                        method="animate",
-                        args=[None, dict(frame=dict(duration=40, redraw=True), fromcurrent=True)],
-                    ),
-                    dict(
-                        label="Pause", method="animate", args=[[None], dict(frame=dict(duration=0), mode="immediate")]
-                    ),
-                ],
-            )
-        ],
-    )
-    return figure
+def show_skeleton(skeleton: np.ndarray, title: str, height: int = 420) -> None:
+    st.markdown(f"**{title}**")
+    frames = np.round(np.asarray(skeleton, dtype=np.float32)[:, :, :2], 1).tolist()
+    data = {
+        "frames": frames,
+        "fps": FPS,
+        "height": height,
+        "dark": st.session_state.get("player-dark", False),
+        "loop": st.session_state.get("player-loop", True),
+        "follow": st.session_state.get("player-follow", False),
+    }
+    st.iframe(PLAYER.replace("__PLAYER_DATA__", json.dumps(data)), height=height + 50)
 
 
 def read_upload(upload) -> list:
@@ -131,7 +79,10 @@ def read_upload(upload) -> list:
         array = np.load(io.BytesIO(data), allow_pickle=False)
     else:
         array = np.asarray(json.loads(data.decode("utf-8")), dtype=np.float32)
-    return np.asarray(array, dtype=np.float32).tolist()
+    array = np.asarray(array, dtype=np.float32)
+    if array.ndim != 3 or array.shape[0] == 0 or array.shape[1:] != (17, 3):
+        raise ValueError(f"expected an array of shape (T, 17, 3) with T >= 1, got {array.shape}")
+    return array.tolist()
 
 
 def casia_index(files: list[str]) -> dict:
@@ -144,12 +95,21 @@ def casia_index(files: list[str]) -> dict:
     return index
 
 
+def subject_input(label: str, subjects: list[str], key: str) -> int:
+    numbers = [int(s) for s in subjects]
+    default = DEFAULT_SUBJECT if DEFAULT_SUBJECT in numbers else numbers[0]
+    return st.number_input(label, numbers[0], numbers[-1], default, step=1, format="%03d", key=key)
+
+
 def pick_skeletons(key: str, files: list[str], casia: dict, multiple: bool, sequence: str) -> dict:
     chosen = {"request": None, "preview": None, "label": "", "paths": [], "subject": None}
     source = st.radio("Skeleton source", [FOLDER, UPLOAD], horizontal=True, key=f"{key}-source")
     if source == FOLDER:
         if casia:
-            subject = st.selectbox("Subject", sorted(casia), key=f"{key}-subject")
+            subject = f"{subject_input('Subject', sorted(casia), f'{key}-subject'):03d}"
+            if subject not in casia:
+                st.warning(f"No CASIA-B files for subject {subject}.")
+                return chosen
             sequences = sorted(casia[subject])
             default = sequences.index(sequence) if sequence in sequences else 0
             sequence = st.selectbox("Sequence", sequences, index=default, key=f"{key}-sequence")
@@ -248,6 +208,10 @@ with st.sidebar:
         all_files.clear()
         st.rerun()
     st.markdown(f"[Swagger UI]({public_url}/docs)")
+    st.subheader("Skeleton player")
+    st.toggle("Black background", key="player-dark")
+    st.toggle("Loop", value=True, key="player-loop")
+    st.toggle("Follow the walker", key="player-follow", help="Keep the person centred, so zooming in stays on them.")
 
 if "flash" in st.session_state:
     st.success(st.session_state.pop("flash"))
@@ -277,16 +241,18 @@ with registry_tab:
                 st.error(str(exc))
     with right:
         if picked["preview"] is not None:
-            st.plotly_chart(skeleton_figure(picked["preview"], picked["label"]), key="register-preview")
+            show_skeleton(picked["preview"], picked["label"])
 
     if casia:
         with st.expander("Register a CASIA-B group (one clip per person)"):
             subjects = sorted(casia)
             low, high = st.columns(2)
-            first = low.selectbox("From subject", subjects, key="group-from")
-            last = high.selectbox(
-                "To subject", subjects, index=min(subjects.index(first) + 9, len(subjects) - 1), key="group-to"
-            )
+            with low:
+                first = subject_input("From subject", subjects, "group-from")
+            if st.session_state.get("group-to-for") != first:
+                st.session_state["group-to"] = min(first + GROUP_SIZE - 1, int(subjects[-1]))
+                st.session_state["group-to-for"] = first
+            last = high.number_input("To subject", first, int(subjects[-1]), step=1, format="%03d", key="group-to")
             sequence = low.selectbox(
                 "Sequence", ["nm-01", "nm-02", "nm-03", "nm-04", "nm-05", "nm-06"], key="group-sequence"
             )
@@ -362,13 +328,10 @@ with registry_tab:
             clip = st.selectbox(
                 "Clip", range(len(clips)), format_func=lambda i: f"{i + 1}: {clips[i]['source']}", key="inspect-clip"
             )
-            st.plotly_chart(
-                skeleton_figure(
-                    registered_skeleton(st.session_state.api_url, shown, clips[clip]["clip_id"]),
-                    f"{shown} · {clips[clip]['source']}",
-                    height=320,
-                ),
-                key="inspect-figure",
+            show_skeleton(
+                registered_skeleton(st.session_state.api_url, shown, clips[clip]["clip_id"]),
+                f"{shown} · {clips[clip]['source']}",
+                height=320,
             )
         with remove:
             doomed = st.selectbox("Delete a person", list(registered), key="delete-person")
@@ -399,7 +362,7 @@ with query_tab:
             st.caption("Register people first.")
     with right:
         if probe["preview"] is not None:
-            st.plotly_chart(skeleton_figure(probe["preview"], probe["label"]), key="query-preview")
+            show_skeleton(probe["preview"], probe["label"])
 
     if run:
         results = {}
@@ -465,11 +428,8 @@ with query_tab:
                 except Exception:
                     st.caption("The closest clip is no longer registered.")
                 else:
-                    st.plotly_chart(
-                        skeleton_figure(
-                            closest, f"Closest registered clip: {top['person_id']} · {top['closest_clip']}", height=320
-                        ),
-                        key=f"match-{model_id}",
+                    show_skeleton(
+                        closest, f"Closest registered clip: {top['person_id']} · {top['closest_clip']}", height=320
                     )
         if len(predictions) > 1:
             if len(set(predictions.values())) == 1:
