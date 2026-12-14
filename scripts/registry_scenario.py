@@ -52,7 +52,10 @@ class Api:
         self.timeout = timeout
 
     def __call__(self, method: str, path: str, **kwargs):
-        response = requests.request(method, self.url + path, timeout=self.timeout, **kwargs)
+        try:
+            response = requests.request(method, self.url + path, timeout=self.timeout, **kwargs)
+        except requests.ConnectionError:
+            raise SystemExit(f"Cannot reach the API at {self.url.removesuffix(PREFIX)}. Start it first.") from None
         if not response.ok:
             try:
                 detail = response.json().get("detail", response.text)

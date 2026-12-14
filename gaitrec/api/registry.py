@@ -59,6 +59,8 @@ class Registry:
             clips = person.get("clips") if isinstance(person, dict) else None
             if not PERSON_ID.match(str(person_id)) or not isinstance(clips, list) or not clips:
                 return f"person {person_id!r} has no clips"
+            if not isinstance(person.get("created_at"), str) or not person["created_at"]:
+                return f"person {person_id!r} has no registration time"
             for clip in clips:
                 key = clip.get("key") if isinstance(clip, dict) else None
                 if (
@@ -68,6 +70,11 @@ class Registry:
                     or not re.match(CLIP_ID_PATTERN, self.clip_id(key))
                 ):
                     return f"person {person_id!r} has an invalid clip entry"
+                source, frames = clip.get("source"), clip.get("frames")
+                if not isinstance(source, str) or not source:
+                    return f"clip {key} has no source"
+                if not isinstance(frames, int) or isinstance(frames, bool) or frames < 1:
+                    return f"clip {key} has no valid frame count"
                 if not (self.root / "skeletons" / f"{key}.npy").is_file():
                     return f"the skeleton of clip {key} is missing"
         return None

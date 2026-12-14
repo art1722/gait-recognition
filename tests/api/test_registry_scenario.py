@@ -61,3 +61,12 @@ def test_leaves_out_subjects_without_the_registered_clip(service, tmp_path):
 def test_rejects_unknown_models(service, tmp_path):
     with pytest.raises(SystemExit, match="gaitmixer"):
         scenario.main([*ARGS, "--models", "gaitmixer", "--output", str(tmp_path / "out")])
+
+
+def test_unreachable_api_gives_a_short_message(monkeypatch, tmp_path):
+    def refuse(*args, **kwargs):
+        raise scenario.requests.ConnectionError("refused")
+
+    monkeypatch.setattr(scenario.requests, "request", refuse)
+    with pytest.raises(SystemExit, match=r"Cannot reach the API at http://127\.0\.0\.1:8000\. Start it first\."):
+        scenario.main([*ARGS, "--output", str(tmp_path / "out")])
