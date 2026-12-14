@@ -1,82 +1,178 @@
 # gait-recognition
 
-Skeleton-based gait recognition on CASIA-B HRNet keypoints (NECTEC IPU/AINRG).
+Skeleton-based gait recognition on **CASIA-B** HRNet poses, with a registry API for identifying people by their walk.
+The repository trains and evaluates two graph-convolutional approaches under one protocol and serves both through FastAPI and a Streamlit demo.
 
-## Code versions
+| Approach | Package | Network | Input | Training |
+|---|---|---|---|---|
+| **GaitGraph** | `gaitrec.gaitgraph1` | ResGCN-N39-R8 | 17 COCO joints, joint stream | All parameters from random initialisation on CASIA-B |
+| **GaitGraph2** | `gaitrec.gaitgraph2` | ResGCN-N51-R4 | 17 → 18 joints (neck added), joint, velocity and bone streams | Official OUMVLP-Pose (AlphaPose) checkpoint, AdaBN on CASIA-B training clips, then fine-tuning of the last two blocks and the embedding head |
 
-| Version | Where | What |
+Both approaches map a skeleton sequence of shape `(T, 17, 3)` (x, y, confidence) to an embedding.
+A person is identified by the nearest gallery embedding (Euclidean distance).
+
+## Results
+
+Cross-view Rank-1 (%) on the final split (subjects 075–124), mean ± sample SD over seeds 0, 1 and 2.
+
+| Model | Checkpoint | NM (%) | BG (%) | CL (%) |
+|---|---|---:|---:|---:|
+| GaitGraph, batch size 32 | `gaitgraph_final.pth`, epoch 400 | **89.12 ± 0.95** | **75.78 ± 1.73** | **66.71 ± 1.81** |
+| GaitGraph2, A2 augmentation | `alphapose/last.pt`, epoch 200 | 67.18 ± 0.08 | 52.32 ± 0.12 | 41.46 ± 0.22 |
+
+| | GaitGraph | GaitGraph2 |
+|---|---:|---:|
+| Parameters | 319,530 | 765,278 (269,728 fine-tuned) |
+| Embedding size after test-time augmentation | 128 | 384 |
+
+## Evaluation protocol
+
+- **Data:** CASIA-B HRNet poses, 124 subjects, 11 views (0°–180° in 18° steps), conditions NM, BG and CL.
+- **Gallery:** NM-01 to NM-04. **Probes:** NM-05/06, BG-01/02, CL-01/02.
+- **Metric:** cross-view Rank-1. Same-view pairs are excluded; scores are averaged over gallery views, then over probe views.
+- **Splits** (subject-disjoint):
+
+| Mode | Training subjects | Evaluation subjects | Use |
+|---|---|---|---|
+| `dev` | 001–059 | 060–074 (validation) | Choosing settings |
+| `final` | 001–074 | 075–124 (test) | Reported results, large-sample training (LT) protocol |
+
+## Setup
+
+Python **3.10–3.13** (3.13 recommended; FastAPI/pydantic fail to import on some 3.14 builds). GaitGraph2 needs **PyTorch ≥ 2.6**.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-api.txt
+python -m pip install -e .
+```
+
+On Linux or macOS, create the environment with `python3.13 -m venv .venv` and activate it with `source .venv/bin/activate`.
+
+| File | Needed for |
+|---|---|
+| `requirements.txt` | Training, evaluation and tests |
+| `requirements-api.txt` | API and Streamlit demo |
+| `requirements-evaluation.txt` | Running the official repositories' evaluation scripts |
+
+### Data and external assets
+
+None of these are committed.
+
+| Item | Location | How to get it |
 |---|---|---|
-| V2 (tag `v2-gaitgraph1`) | `gaitrec/` | GaitGraph-1 (ResGCN-N39-R8) trained from scratch on CASIA-B; LANTA package |
-| V3 | Colab notebook (not in repo) | GaitGraph2 OUMVLP transfer, matched 60 frames, AdaBN |
-| **V4** | `gaitrec/gg2/` | V3 ported to this package: one codebase for LANTA (Slurm) and Colab |
+| CASIA-B HRNet poses | `--data-root`, e.g. `../data/CASIA-B_HRNet` | Layout `<subject>/<condition>-<sequence>/<view>/<view>.pkl`, e.g. `076/nm-06/090/090.pkl`; each file holds a `(T, 17, 3)` array |
+| Official GaitGraph code | `external/GaitGraph` | Clone the [official repository](https://github.com/tteepe/GaitGraph), or pass `--gaitgraph-repo` |
+| Official GaitGraph2 v0.1 code and weights | `external/gaitgraph2_v0.1` | `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1` (downloads and verifies SHA-256 hashes) |
+| Trained checkpoints for the API | `checkpoints/gaitgraph1/model.pth`, `checkpoints/gaitgraph2/model.pt` | Copy from a training run; see `docs/api.md` |
 
-## V4: GaitGraph2 transfer (`gaitrec.gg2`)
+## Training and evaluation
 
-One-time setup on LANTA (login node, needs internet):
+Every run writes to a new output folder; reusing a folder is refused.
 
-```bash
-mkdir -p /project/lt200384-ff_bio/art/gait_recognition/gg2
-python scripts/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1   # verifies SHA-256
-```
-
-Run a stage (`configs/gg2_lanta.yaml` holds paths; experiment defaults = V3 `nm_adabn60_v1`):
+**GaitGraph**
 
 ```bash
-sbatch -J gg2-parity slurm/gg2_job.sh --config configs/gg2_lanta.yaml --stage frozen --run-name parity_v4
-sbatch -J gg2-dev    slurm/gg2_job.sh --config configs/gg2_lanta.yaml
-sbatch -J gg2-final  slurm/gg2_job.sh --config configs/gg2_lanta.yaml --mode final --set run_official_casia_b=true
+python scripts/gaitgraph1/train.py --config configs/gaitgraph1/final/gg1_final_300_100_b32.yaml --split final --output-dir <new_run_dir> --data-root <CASIA-B_HRNet>
+python scripts/gaitgraph1/evaluate.py --checkpoint <run_dir>/gaitgraph_final.pth --split final --output-dir <new_eval_dir> --data-root <CASIA-B_HRNet>
 ```
 
-Colab fallback: open `notebooks/gg2_colab.ipynb` (mounts Drive, clones this repo, calls the same pipeline).
-
-- Requires PyTorch >= 2.6 (restricted checkpoint loader).
-- GaitGraph2 source and weights are downloaded into `external/` (git-ignored); the v0.1 archive ships no LICENSE file, so they are not committed.
-- Run folders, cache keys and training fingerprints match V3, so V3 Drive run folders can be copied and resumed.
-
-
-## V4 augmentation sweep (dev, 200 epochs)
-
-All runs copy `configs/gg2_dev200_aug_spatial10.yaml` (A2) and change only the listed fields.
-
-| Config | Joint ± px | Point ± px | Conf ± | Move [x, y] | Seed |
-|---|---:|---:|---:|---|---:|
-| `gg2_dev200_aug_joint10` | 1.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_point10` | 0.1 | 0.5 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial30` | 3.0 | 1.5 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial100` | 10.0 | 5.0 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial10_nomove` | 1.0 | 0.5 | 0.05 | [0, 0] | 0 |
-| `gg2_dev200_aug_spatial10_seed1` | 1.0 | 0.5 | 0.05 | [3, 1] | 1 |
-| `gg2_dev200_baseline_seed1` | 0 | 0 | 0 | [0, 0] | 1 |
-
-Submit from the LANTA frontend (checks → smoke → seven dev jobs):
+**GaitGraph2**
 
 ```bash
-bash slurm/submit_gg2_aug_sweep.sh
+python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.yaml --print-config
+python scripts/gaitgraph2/gg2_run.py --config configs/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.yaml
+python scripts/gaitgraph2/gg2_eval_conditions.py --config configs/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.yaml --checkpoints selected
 ```
 
-Selection rule, fixed before the runs: recipes are compared by dev NM Rank-1 at epoch 200. A full-200 final run is made only for a recipe that exceeds A2 by at least 2 percentage points on dev.
+Seeds 1 and 2 use the `_seed1` and `_seed2` configs in the same folders.
 
-## V4 joint-noise sweep, seed repeat and full-200 finals
-
-All runs copy A2 (`gg2_dev200_aug_spatial10.yaml` / `gg2_final200_aug_spatial10_full.yaml`) and change only the listed fields.
-
-| Config | Mode | Joint ± px | Point ± px | Conf ± | Move [x, y] | Seed |
-|---|---|---:|---:|---:|---|---:|
-| `gg2_dev200_aug_joint3` | dev | 0.3 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_joint5` | dev | 0.5 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_joint20` | dev | 2.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_joint30` | dev | 3.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_dev200_aug_spatial10_seed2` | dev | 1.0 | 0.5 | 0.05 | [3, 1] | 2 |
-| `gg2_final200_aug_joint5_full` | final | 0.5 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_final200_aug_joint10_full` | final | 1.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_final200_aug_joint20_full` | final | 2.0 | 0.05 | 0.05 | [3, 1] | 0 |
-| `gg2_final200_aug_spatial10_seed1_full` | final | 1.0 | 0.5 | 0.05 | [3, 1] | 1 |
-| `gg2_final200_aug_spatial10_seed2_full` | final | 1.0 | 0.5 | 0.05 | [3, 1] | 2 |
-
-Submit from the LANTA frontend (checks → smoke → five dev jobs and five final jobs):
+**Speed and memory benchmark**
 
 ```bash
-bash slurm/submit_gg2_aug_joint.sh
+python scripts/benchmark_models.py --approach gaitgraph1 --checkpoint <run_dir>/gaitgraph_final.pth --data-root <CASIA-B_HRNet> --output <benchmark.json>
+python scripts/benchmark_models.py --approach gaitgraph2 --checkpoint <run_dir>/alphapose/last.pt --data-root <CASIA-B_HRNet> --output <benchmark.json>
 ```
 
-Selection rule, fixed before the runs: the main recipe is chosen by dev NM Rank-1 at epoch 200 and replaces A2 only if it exceeds A2 by at least 2 percentage points on dev. Final runs are made in parallel for time reasons; every final result is reported, and test results never change which recipe is the main result.
+**On a Slurm cluster (LANTA)**, submit the wrapper with the same name as the config, from the repository root:
+
+```bash
+sbatch slurm/gaitgraph1/final/gg1_final_300_100_b32.sh
+sbatch slurm/gaitgraph2/final/gg2_final200_aug_spatial10_allcond_full.sh
+```
+
+`notebooks/gg2_colab.ipynb` runs the GaitGraph2 pipeline on Colab.
+
+## Registry API and demo
+
+The API registers people from one or more skeleton clips and identifies a query clip against everyone registered, with either model.
+Endpoints, configuration and error codes: [`docs/api.md`](docs/api.md).
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/health` | Model and registry status |
+| `GET /api/v1/files`, `/api/v1/files/{path}` | Browse skeleton files under the data root |
+| `POST /api/v1/registry/persons` | Register a person (both models embed the clips) |
+| `GET /api/v1/registry/persons` | List registered people |
+| `GET /api/v1/registry/persons/{id}/clips/{clip_id}` | Inspect a registered clip |
+| `DELETE /api/v1/registry/persons/{id}` | Remove a person |
+| `POST /api/v1/query` | Identify a clip with one model |
+
+**Locally** (API on port 8000, Swagger UI at `/docs`; demo on port 8501):
+
+```bash
+python -m gaitrec.api --config configs/api/local.yaml
+python -m streamlit run apps/api_demo/app.py --theme.base light --client.toolbarMode viewer
+```
+
+**In Docker** (same ports, bound to 127.0.0.1; set `GAIT_DATA_DIR` if the data is not at `../data/CASIA-B_HRNet`):
+
+```bash
+docker compose up --build
+```
+
+**Registry scenario check** against a running API (registers subjects 075–084 with one clip each, then queries their other clips):
+
+```bash
+python scripts/registry_scenario.py --api-url http://127.0.0.1:8000
+```
+
+## Tests
+
+```bash
+python -m pytest -q tests
+```
+
+Tests that need the official GaitGraph2 assets are skipped when `external/gaitgraph2_v0.1` is absent.
+
+## Repository layout
+
+```
+gaitrec/
+  gaitgraph1/      data, transforms, model, training, evaluation, inference
+  gaitgraph2/      official assets, features, AdaBN, training, evaluation, plots
+  api/             FastAPI service, registry and model workers
+apps/api_demo/     Streamlit client for the API
+configs/
+  gaitgraph1/      dev/ and final/ run configs
+  gaitgraph2/      dev/ and final/ run configs, platform presets
+  api/             local.yaml, docker.yaml
+scripts/           training, evaluation, asset download, benchmark, registry scenario
+slurm/             LANTA job wrappers matching the configs
+tests/             gaitgraph1/, gaitgraph2/, api/
+notebooks/         Colab runner for GaitGraph2
+docs/              API reference, experiment notes, paper notes
+```
+
+## References
+
+- T. Teepe, A. Khan, J. Gilg, F. Herzog, S. Hörmann and G. Rigoll, "GaitGraph: Graph Convolutional Network for Skeleton-Based Gait Recognition," *ICIP*, 2021, pp. 2314–2318. [Code](https://github.com/tteepe/GaitGraph)
+- T. Teepe, J. Gilg, F. Herzog, S. Hörmann and G. Rigoll, "Towards a Deeper Understanding of Skeleton-based Gait Recognition," *CVPR Workshops*, 2022, pp. 1569–1577. [Code](https://github.com/tteepe/GaitGraph2)
+
+The official code and pretrained weights are downloaded into `external/` and remain under their authors' licences.
+
+## Ownership
+
+Developed under a research contract with NECTEC (IPU/AINRG). NECTEC holds the copyright to this code. Contact the author before reusing it.

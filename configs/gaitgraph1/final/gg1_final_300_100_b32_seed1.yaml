@@ -1,0 +1,23 @@
+# gg1_final_300_100_b32_seed1: GaitGraph-1, 300 + 100 epochs, project settings: batch 32, seed 1; NM/BG/CL training, NM/BG/CL evaluation.
+# Submit its wrapper: sbatch slurm/gaitgraph1/final/gg1_final_300_100_b32_seed1.sh
+experiment: '300_100'
+split: final
+selected_checkpoint: final
+run_until_epoch: null
+eval_only_checkpoint: null
+sequence_length: 60
+network_name: resgcn-n39-r8
+embedding_dim: 128
+batch_size: 32
+weight_decay: 1.0e-05
+supcon_temperature: 0.01
+phase1_max_lr: 0.01
+phase2_max_lr: 1.0e-05
+mirror_probability: 0.5
+reverse_probability: 0.5
+point_noise_std: 0.05
+joint_noise_std: 0.1
+num_workers: 0
+seed: 1
+use_eval_time_reverse: true
+loss_eval_num_batches: 16

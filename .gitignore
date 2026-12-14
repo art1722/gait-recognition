@@ -12,3 +12,7 @@ __pycache__/
 
 note.txt
 *.patch
+demos/
+checkpoints/
+.venv/
+registry/

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; overflow: hidden; font: 13px system-ui, sans-serif; color: #31333f; background: transparent; }
+  * { box-sizing: border-box; }
+  canvas { display: block; width: 100%; border: 1px solid #d5d7de; border-radius: 6px; cursor: grab; touch-action: none; }
+  canvas.dragging { cursor: grabbing; }
+  .bar { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  button { font: inherit; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #d5d7de; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+  button:hover { border-color: #ff4b4b; color: #ff4b4b; }
+  input[type=range] { flex: 1; accent-color: #ff4b4b; }
+  .count { min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+  .zoom { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="bar">
+  <button id="play" title="Play / pause">▶</button>
+  <input id="seek" type="range" min="0" value="0" step="1" aria-label="Frame">
+  <span id="count" class="count"></span>
+  <button id="out" title="Zoom out">−</button>
+  <span id="zoom" class="zoom">100%</span>
+  <button id="in" title="Zoom in">+</button>
+  <button id="reset" title="Reset zoom and position">Reset</button>
+</div>
+<script>
+const DATA = __PLAYER_DATA__;
+const EDGES = [[0,1],[0,2],[1,3],[2,4],[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]];
+const PALETTE = DATA.dark
+  ? { background: "#000000", left: "#4dabf7", right: "#ffa94d", centre: "#ced4da", bone: "#4dabf7", joint: "#a5d8ff" }
+  : { background: "#ffffff", left: "#1c7ed6", right: "#f76707", centre: "#495057", bone: "#0068c9", joint: "#83c9ff" };
+const frames = DATA.frames;
+const canvas = document.getElementById("view");
+const context = canvas.getContext("2d");
+const seek = document.getElementById("seek");
+const playButton = document.getElementById("play");
+const height = DATA.height;
+canvas.style.height = height + "px";
+seek.max = Math.max(frames.length - 1, 0);
+
+const seen = (joint) => joint[0] !== 0 || joint[1] !== 0;
+const side = (a, b) => (a % 2 === 1 && b % 2 === 1) ? "left" : (a % 2 === 0 && b % 2 === 0 && a > 0) ? "right" : "centre";
+
+function bounds(points) {
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of points) {
+    if (!seen(p)) continue;
+    box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]);
+    box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]);
+  }
+  return Number.isFinite(box[0]) ? box : null;
+}
+
+const boxes = frames.map(bounds);
+const whole = bounds(frames.flat()) || [0, 0, 1, 1];
+let centres = boxes.map((b) => b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null);
+centres = centres.map((c, i) => {
+  const near = centres.slice(Math.max(0, i - 5), i + 6).filter(Boolean);
+  return near.length ? [near.reduce((s, p) => s + p[0], 0) / near.length, near.reduce((s, p) => s + p[1], 0) / near.length] : [(whole[0] + whole[2]) / 2, (whole[1] + whole[3]) / 2];
+});
+const body = boxes.filter(Boolean).reduce((s, b) => [Math.max(s[0], b[2] - b[0]), Math.max(s[1], b[3] - b[1])], [1, 1]);
+
+let frame = 0, playing = false, zoom = 1, panX = 0, panY = 0, last = 0, carry = 0;
+
+function camera() {
+  const width = canvas.clientWidth;
+  const extent = DATA.follow ? body : [whole[2] - whole[0], whole[3] - whole[1]];
+  const centre = DATA.follow ? centres[frame] : [(whole[0] + whole[2]) / 2, (whole[1] + whole[3]) / 2];
+  const fit = Math.min(width / (extent[0] * 1.25 + 1), height / (extent[1] * 1.25 + 1)) * zoom;
+  return { scale: fit, x: width / 2 + panX - centre[0] * fit, y: height / 2 + panY - centre[1] * fit };
+}
+
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+  }
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.fillStyle = PALETTE.background;
+  context.fillRect(0, 0, width, height);
+  const points = frames[frame] || [];
+  const view = camera();
+  const at = (p) => [view.x + p[0] * view.scale, view.y + p[1] * view.scale];
+  context.lineWidth = 3; context.lineCap = "round";
+  for (const [a, b] of EDGES) {
+    if (!points[a] || !points[b] || !seen(points[a]) || !seen(points[b])) continue;
+    const [ax, ay] = at(points[a]), [bx, by] = at(points[b]);
+    context.strokeStyle = DATA.sides ? PALETTE[side(a, b)] : PALETTE.bone;
+    context.beginPath(); context.moveTo(ax, ay); context.lineTo(bx, by); context.stroke();
+  }
+  points.forEach((p, j) => {
+    if (!seen(p)) return;
+    const [x, y] = at(p);
+    context.fillStyle = DATA.sides ? PALETTE[j === 0 ? "centre" : j % 2 ? "left" : "right"] : PALETTE.joint;
+    context.beginPath(); context.arc(x, y, 3.5, 0, 2 * Math.PI); context.fill();
+  });
+  if (DATA.sides) {
+    context.font = "12px system-ui, sans-serif";
+    context.fillStyle = PALETTE.left; context.fillText("● left limbs", 10, 18);
+    context.fillStyle = PALETTE.right; context.fillText("● right limbs", 18 + context.measureText("● left limbs").width, 18);
+  }
+  seek.value = frame;
+  document.getElementById("count").textContent = `${frames.length ? frame + 1 : 0} / ${frames.length}`;
+  document.getElementById("zoom").textContent = Math.round(zoom * 100) + "%";
+  playButton.textContent = playing ? "⏸" : "▶";
+}
+
+function tick(now) {
+  if (!playing) return;
+  carry += now - last; last = now;
+  const step = 1000 / DATA.fps;
+  while (carry >= step) {
+    carry -= step;
+    if (frame < frames.length - 1) frame += 1;
+    else if (DATA.loop) frame = 0;
+    else { playing = false; break; }
+  }
+  draw();
+  if (playing) requestAnimationFrame(tick);
+}
+
+function setPlaying(value) {
+  if (value && !DATA.loop && frame >= frames.length - 1) frame = 0;
+  playing = value && frames.length > 1;
+  draw();
+  if (playing) { last = performance.now(); carry = 0; requestAnimationFrame(tick); }
+}
+
+function zoomAt(factor, x, y) {
+  const before = camera();
+  const worldX = (x - before.x) / before.scale, worldY = (y - before.y) / before.scale;
+  zoom = Math.min(8, Math.max(0.25, zoom * factor));
+  const after = camera();
+  panX += x - (after.x + worldX * after.scale);
+  panY += y - (after.y + worldY * after.scale);
+  draw();
+}
+
+playButton.onclick = () => setPlaying(!playing);
+seek.oninput = () => { frame = Number(seek.value); draw(); };
+document.getElementById("in").onclick = () => zoomAt(1.25, canvas.clientWidth / 2, height / 2);
+document.getElementById("out").onclick = () => zoomAt(0.8, canvas.clientWidth / 2, height / 2);
+document.getElementById("reset").onclick = () => { zoom = 1; panX = 0; panY = 0; draw(); };
+canvas.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  zoomAt(Math.exp(-event.deltaY / 500), event.clientX - rect.left, event.clientY - rect.top);
+}, { passive: false });
+let drag = null;
+canvas.addEventListener("pointerdown", (event) => { drag = [event.clientX, event.clientY]; canvas.setPointerCapture(event.pointerId); canvas.classList.add("dragging"); });
+canvas.addEventListener("pointermove", (event) => {
+  if (!drag) return;
+  panX += event.clientX - drag[0]; panY += event.clientY - drag[1];
+  drag = [event.clientX, event.clientY];
+  draw();
+});
+canvas.addEventListener("pointerup", () => { drag = null; canvas.classList.remove("dragging"); });
+window.addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>
