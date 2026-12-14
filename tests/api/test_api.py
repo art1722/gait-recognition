@@ -345,6 +345,33 @@ def test_health_answers_while_a_registration_is_embedding(service):
     assert [p["person_id"] for p in service.persons()] == ["075"]
 
 
+def test_startup_removes_files_the_index_does_not_reference(settings_file, service):
+    register_four(service)
+    service.close()
+    root = service.settings.registry_dir
+    orphan = root / "skeletons" / "ghost" / "000000000000.npy"
+    orphan.parent.mkdir(parents=True)
+    np.save(orphan, np.zeros((5, 17, 3), dtype=np.float32))
+    cache = next((root / "embeddings").glob("gaitgraph1_*.npz"))
+    with np.load(cache) as stored:
+        keys, vectors = list(stored["keys"]), stored["vectors"]
+    np.savez(cache, keys=np.array(keys + ["ghost/000000000000"]), vectors=np.vstack([vectors, vectors[:1]]))
+    again = started(settings_file)
+    assert not orphan.parent.exists()
+    with np.load(cache) as stored:
+        assert "ghost/000000000000" not in set(stored["keys"].tolist())
+    assert [p["person_id"] for p in again.persons()] == SUBJECTS
+    again.close()
+
+
+def test_malformed_model_output_is_a_server_error(service):
+    service.register("075", files=["075/nm-01/090/090.pkl"])
+    client = TestClient(create_app(service, start=False), raise_server_exceptions=False)
+    service.states["gaitgraph1"].worker.embed = lambda skeletons: np.zeros((len(skeletons), 3))
+    response = client.post("/api/v1/query", json={"model": "gaitgraph1", "file": "075/nm-05/090/090.pkl"})
+    assert response.status_code == 500 and "shaped (1, 3)" in response.json()["detail"]
+
+
 def test_not_ready_model(settings_file):
     service = GaitService(load_settings(settings_file), worker_factory=FakeWorker)
     with pytest.raises(NotReadyError):

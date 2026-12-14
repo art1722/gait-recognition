@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -29,6 +28,10 @@ class Registry:
             if values.get("format") != REGISTRY_FORMAT:
                 raise ValueError(f"Unsupported registry format in {index}: {values.get('format')}")
             self.persons = values["persons"]
+        try:
+            self._prune()
+        except Exception:
+            pass
 
     def clip_keys(self) -> list[str]:
         with self.lock:
@@ -53,17 +56,14 @@ class Registry:
             if person_id in self.persons:
                 raise FileExistsError(f"Person already registered: {person_id}")
             folder = self.root / "skeletons" / person_id
-            written: list[Path] = []
+            staged = {}
             try:
                 folder.mkdir(parents=True, exist_ok=True)
                 entries = []
                 for source, skeleton in clips:
                     name = uuid.uuid4().hex[:12]
-                    path = folder / f"{name}.npy"
-                    written.append(path)
-                    np.save(path, skeleton, allow_pickle=False)
+                    np.save(folder / f"{name}.npy", skeleton, allow_pickle=False)
                     entries.append({"key": f"{person_id}/{name}", "source": source, "frames": int(len(skeleton))})
-                staged = {}
                 for model_key, values in vectors.items():
                     merged = {**self._loaded(model_key), **{e["key"]: v for e, v in zip(entries, values)}}
                     self._save_vectors(model_key, merged)
@@ -72,10 +72,9 @@ class Registry:
                 persons = {**self.persons, person_id: {"created_at": created, "clips": entries}}
                 self._save_index(persons)
             except BaseException:
-                for path in written:
-                    path.unlink(missing_ok=True)
-                if folder.is_dir() and not any(folder.iterdir()):
-                    folder.rmdir()
+                self._settle()
+                if person_id in self.persons:
+                    self._vectors.update(staged)
                 raise
             self.persons = persons
             self._vectors.update(staged)
@@ -86,16 +85,14 @@ class Registry:
             if person_id not in self.persons:
                 raise KeyError(f"Unknown person: {person_id}")
             persons = {k: v for k, v in self.persons.items() if k != person_id}
-            self._save_index(persons)
-            self.persons = persons
-            for model_key in list(self._vectors):
-                self._vectors[model_key] = {
-                    k: v for k, v in self._vectors[model_key].items() if self.owner(k) != person_id
-                }
             try:
-                shutil.rmtree(self.root / "skeletons" / person_id, ignore_errors=True)
-                for model_key, stored in self._vectors.items():
-                    self._save_vectors(model_key, stored)
+                self._save_index(persons)
+            except BaseException:
+                self._settle()
+                raise
+            self.persons = persons
+            try:
+                self._prune()
             except OSError:
                 pass
 
@@ -106,9 +103,44 @@ class Registry:
 
     def store_vectors(self, model_key: str, values: dict[str, np.ndarray]) -> None:
         with self.lock:
-            merged = {**self._loaded(model_key), **values}
+            current = set(self.clip_keys())
+            merged = {**self._loaded(model_key), **{k: v for k, v in values.items() if k in current}}
             self._save_vectors(model_key, merged)
             self._vectors[model_key] = merged
+
+    def _settle(self) -> None:
+        try:
+            self.persons = self._read_index()
+            self._prune()
+        except Exception:
+            pass
+
+    def _read_index(self) -> dict[str, dict]:
+        index = self.root / "index.json"
+        if not index.is_file():
+            return {}
+        return json.loads(index.read_text(encoding="utf-8"))["persons"]
+
+    def _prune(self) -> None:
+        current = set(self.clip_keys())
+        skeletons = self.root / "skeletons"
+        if skeletons.is_dir():
+            for path in skeletons.glob("*/*.npy"):
+                if f"{path.parent.name}/{path.stem}" not in current:
+                    path.unlink(missing_ok=True)
+            for folder in skeletons.iterdir():
+                if folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
+        for path in sorted((self.root / "embeddings").glob("*.npz")):
+            if path.stem.endswith(".partial"):
+                path.unlink(missing_ok=True)
+                continue
+            stored = self._read_vectors(path.stem)
+            kept = {k: v for k, v in stored.items() if k in current}
+            if len(kept) != len(stored):
+                self._save_vectors(path.stem, kept)
+            self._vectors[path.stem] = kept
+        (self.root / "index.partial.json").unlink(missing_ok=True)
 
     def _loaded(self, model_key: str) -> dict[str, np.ndarray]:
         if model_key not in self._vectors:

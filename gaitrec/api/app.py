@@ -8,7 +8,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Path, Query, Response, st
 from pydantic import BaseModel, Field, model_validator
 
 from .registry import PERSON_ID_PATTERN
-from .service import EmptyRegistryError, GaitService, NotReadyError
+from .service import EmptyRegistryError, GaitService, ModelOutputError, NotReadyError
 
 API_PREFIX = "/api/v1"
 MAX_CLIPS_PER_PERSON = 50
@@ -48,6 +48,8 @@ def _call(function, *args, **kwargs):
         return function(*args, **kwargs)
     except KeyError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc.args[0] if exc.args else exc)) from exc
+    except ModelOutputError as exc:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(exc)) from exc
     except (NotReadyError, EmptyRegistryError, FileExistsError) as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except ValueError as exc:

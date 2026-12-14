@@ -28,8 +28,15 @@ class EmptyRegistryError(RuntimeError):
     pass
 
 
+class ModelOutputError(RuntimeError):
+    pass
+
+
 def validate_skeleton(values: Any, max_frames: int) -> np.ndarray:
-    array = np.asarray(values, dtype=np.float32)
+    try:
+        array = np.asarray(values, dtype=np.float32)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Expected a numeric skeleton shaped (T, 17, 3): {exc}") from exc
     if array.ndim != 3 or array.shape[1] != 17 or array.shape[2] < 3:
         raise ValueError(f"Expected a skeleton shaped (T, 17, 3), got {array.shape}")
     if not 1 <= len(array) <= max_frames:
@@ -104,11 +111,25 @@ class GaitService:
                     keys = [k for k in missing[start : start + batch] if k in current]
                     skeletons = [self.registry.skeleton(k) for k in keys]
                 if keys:
-                    self.registry.store_vectors(state.key, dict(zip(keys, state.worker.embed(skeletons))))
+                    self.registry.store_vectors(state.key, dict(zip(keys, self._embed(state, skeletons))))
             state.status = "ready"
         except Exception as exc:
             state.status = "error"
             state.error = f"{type(exc).__name__}: {exc}"
+
+    def _embed(self, state: ModelState, skeletons: list[np.ndarray]) -> np.ndarray:
+        vectors = np.asarray(state.worker.embed(skeletons), dtype=np.float32)
+        dim = state.info.get("embedding_dim")
+        if (
+            vectors.ndim != 2
+            or len(vectors) != len(skeletons)
+            or (dim is not None and vectors.shape[1] != dim)
+            or not np.isfinite(vectors).all()
+        ):
+            raise ModelOutputError(
+                f"{state.spec.model_id} returned embeddings shaped {vectors.shape} for {len(skeletons)} clips"
+            )
+        return vectors
 
     def state(self, model_id: str) -> ModelState:
         if model_id not in self.states:
@@ -191,7 +212,7 @@ class GaitService:
             self.ready(model_id)
         if person_id in self.registry.persons:
             raise FileExistsError(f"Person already registered: {person_id}")
-        vectors = {s.key: list(s.worker.embed([array for array, _ in clips])) for s in self.states.values()}
+        vectors = {s.key: list(self._embed(s, [array for array, _ in clips])) for s in self.states.values()}
         return self.registry.add(person_id, [(source, array) for array, source in clips], vectors)
 
     def persons(self) -> list[dict]:
@@ -211,7 +232,7 @@ class GaitService:
             }
         if not stored:
             raise EmptyRegistryError("The registry is empty; register people first")
-        vector = state.worker.embed([array])[0].astype(np.float64)
+        vector = self._embed(state, [array])[0].astype(np.float64)
         keys = list(stored)
         distances = np.linalg.norm(np.stack([stored[k] for k in keys]).astype(np.float64) - vector, axis=1)
         best: dict[str, tuple[float, str]] = {}

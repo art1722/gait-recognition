@@ -38,7 +38,8 @@ Client ──HTTP──▶ FastAPI app (gaitrec.api.app)
   | `skeletons/<person_id>/*.npy` | The registered skeletons |
   | `embeddings/<model>_<settings hash>.npz` | Embeddings per model; the hash covers the checkpoint, the GaitGraph-1 config, sequence length, TTA, normalisation, precision and preprocessing version |
 
-  `index.json` is written last. A registration or deletion that fails while writing leaves the registry as it was; files left by a failed registration are never listed.
+  `index.json` is written last and is the record of who is registered. A registration or deletion that fails while writing leaves the registry as it was.
+  Deleting a person removes their skeletons and their embeddings from every file in `embeddings/`, including files of earlier model settings. Files that `index.json` does not reference, such as those left by a failed or interrupted registration, are removed after the failure or at the next start.
   On restart the registry is reloaded. If any of those settings changes, the stored skeletons are embedded again.
   Run one API process per `registry_dir`. To keep an experiment apart from everyday registrations, start the API with a settings file that points `registry_dir` to another folder.
 - **Inputs.** A file path relative to `data_root` (`.pkl` HRNet arrays, `.npy` or `.json`), or a JSON array in the request.
@@ -60,7 +61,7 @@ All paths start with `/api/v1`. Interactive documentation: `http://127.0.0.1:800
 | DELETE | `/registry/persons/{person_id}` | Remove a person (204) |
 | POST | `/query` | Rank registered people for one sequence |
 
-Status codes: 404 unknown model, file or person; 409 model not ready, empty registry or person already registered; 422 invalid input.
+Status codes: 404 unknown model, file or person; 409 model not ready, empty registry or person already registered; 422 invalid input; 500 a model returned embeddings of the wrong count, size or with non-finite values (nothing is saved).
 `/health` always answers 200 while the process runs; read its `status` field for readiness. Long registrations do not delay it.
 
 **Register** (`person_id`: 1–64 letters, digits, `-` or `_`; 1–50 clips; give `files` or `skeletons`, not both):
