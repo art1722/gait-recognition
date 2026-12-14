@@ -75,8 +75,8 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
         return service.health()
 
     @router.get("/files", tags=["files"])
-    def list_files(prefix: str = "", limit: int = Query(500, ge=1, le=5000)):
-        return service.files(prefix, limit)
+    def list_files(prefix: str = "", offset: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=5000)):
+        return service.files(prefix, offset, limit)
 
     @router.get("/files/{path:path}", tags=["files"])
     def get_file(path: str):

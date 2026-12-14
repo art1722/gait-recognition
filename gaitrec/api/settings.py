@@ -18,7 +18,7 @@ REQUIRED_MODEL_KEYS = {
     "gaitgraph1": {"approach", "checkpoint", "config", "split"},
     "gaitgraph2": {"approach", "checkpoint", "assets_dir"},
 }
-TOP_KEYS = {"data_root", "registry_dir", "device", "torch_threads", "max_frames", "models"}
+TOP_KEYS = {"data_root", "registry_dir", "device", "torch_threads", "max_frames", "max_file_mb", "models"}
 
 
 def resolve(path: str | Path, root: Path = REPO_ROOT) -> Path:
@@ -51,6 +51,7 @@ class Settings:
     device: str = "auto"
     torch_threads: int = 4
     max_frames: int = 2000
+    max_file_mb: float = 64.0
 
 
 def _model_spec(model_id: str, values: dict[str, Any], root: Path) -> ModelSpec:
@@ -107,4 +108,5 @@ def load_settings(path: str | Path, root: Path = REPO_ROOT) -> Settings:
         device=values.get("device", "auto"),
         torch_threads=int(values.get("torch_threads", 4)),
         max_frames=int(values.get("max_frames", 2000)),
+        max_file_mb=float(values.get("max_file_mb", 64)),
     )

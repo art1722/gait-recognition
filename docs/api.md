@@ -29,17 +29,21 @@ Client ──HTTP──▶ FastAPI app (gaitrec.api.app)
 ```
 
 - **One process per model.** Both official repositories define a top-level `models` package, so each model runs in its own worker process.
-- **One registry for both models.** Registering stores the skeletons and embeds them with every loaded model, so either model can answer a query.
+- **One registry for both models.** Registering stores the skeletons and embeds them with every model, so either model can answer a query. Registration needs every model to be ready; if any embedding fails, nothing is saved.
 - **Saved on disk** in `registry_dir`:
 
   | Path | Content |
   |---|---|
   | `index.json` | People, the source of each clip and its frame count |
   | `skeletons/<person_id>/*.npy` | The registered skeletons |
-  | `embeddings/<model>_<checkpoint hash>.npz` | Embeddings per model and checkpoint |
+  | `embeddings/<model>_<settings hash>.npz` | Embeddings per model; the hash covers the checkpoint, the GaitGraph-1 config, sequence length, TTA, normalisation and precision |
 
-  On restart the registry is reloaded. If a checkpoint changes, the stored skeletons are embedded again with the new checkpoint.
-- **Inputs.** A file path relative to `data_root` (`.pkl` HRNet arrays, `.npy` or `.json`), or a JSON array in the request. Uploaded data is never unpickled; `.pkl` files are read only from the server's own `data_root`.
+  On restart the registry is reloaded. If any of those settings changes, the stored skeletons are embedded again.
+  Run one API process per `registry_dir`. To keep an experiment apart from everyday registrations, start the API with a settings file that points `registry_dir` to another folder.
+- **Inputs.** A file path relative to `data_root` (`.pkl` HRNet arrays, `.npy` or `.json`), or a JSON array in the request.
+  - Paths that leave `data_root`, including through symbolic links, are rejected, and files above `max_file_mb` are refused.
+  - `.pkl` files are unpickled, so only place trusted files in `data_root`. Requests cannot upload files; uploaded skeletons are JSON arrays.
+  - `registry_dir` must be outside `data_root`.
 
 ## Endpoints
 
@@ -47,8 +51,8 @@ All paths start with `/api/v1`. Interactive documentation: `http://127.0.0.1:800
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Model status, checkpoint SHA-256, embedding size, device; registry size |
-| GET | `/files?prefix=&limit=` | Skeleton files under `data_root` |
+| GET | `/health` | `status` (`ready` when every model is ready, otherwise `starting` or `error`), each model's details, registry size |
+| GET | `/files?prefix=&offset=&limit=` | Skeleton files under `data_root`, sorted, one page at a time (`limit` up to 5,000) |
 | GET | `/files/{path}` | One file's skeleton `(T, 17, 3)` |
 | POST | `/registry/persons` | Register a person (201) |
 | GET | `/registry/persons` | Registered people and their clips |
@@ -56,6 +60,7 @@ All paths start with `/api/v1`. Interactive documentation: `http://127.0.0.1:800
 | POST | `/query` | Rank registered people for one sequence |
 
 Status codes: 404 unknown model, file or person; 409 model not ready, empty registry or person already registered; 422 invalid input.
+`/health` always answers 200 while the process runs; read its `status` field for readiness.
 
 **Register** (`person_id`: 1–64 letters, digits, `-` or `_`; 1–50 clips; give `files` or `skeletons`, not both):
 
@@ -99,7 +104,7 @@ The values above show the format only.
 | `data_root` | Folder of skeleton files that can be registered or queried by path |
 | `registry_dir` | Where the registry is saved (default `registry/`, git-ignored) |
 | `device` | `auto`, `cpu` or `cuda` |
-| `torch_threads`, `max_frames` | CPU threads per worker; longest accepted sequence (default 2,000 frames) |
+| `torch_threads`, `max_frames`, `max_file_mb` | CPU threads per worker; longest accepted sequence (default 2,000 frames); largest file read from `data_root` (default 64 MB) |
 | `models` | One entry per model: checkpoint, and the GaitGraph-1 config or the GaitGraph2 assets folder |
 
 ## Running locally
@@ -111,7 +116,7 @@ The values above show the format only.
 3. Stage the official sources: `external/GaitGraph` (GaitGraph-1) and `external/gaitgraph2_v0.1/source_v0.1.zip` (GaitGraph2).
 4. Edit `data_root` in `configs/api/local.yaml` if the skeleton folder is elsewhere.
 5. Start the API: `python -m gaitrec.api --config configs/api/local.yaml`
-6. Check `GET /api/v1/health`: both models should be `ready`.
+6. Check `GET /api/v1/health`: `status` should be `ready`.
 
 ## Running in Docker
 
@@ -136,7 +141,7 @@ The image holds code and dependencies only. Data, checkpoints, official sources 
 
 - Ports are published on `127.0.0.1` only, because the API has no authentication.
 - `GAIT_API_PORT` in `.env` changes the host port.
-- A registry written by a local run is reused by the container, and the reverse.
+- A registry written by a local run is reused by the container, and the reverse. Do not run both against the same `registry/` at the same time.
 
 ## Limits
 

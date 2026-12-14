@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 from dataclasses import dataclass, field
@@ -11,6 +12,7 @@ from typing import Any, Callable
 import numpy as np
 
 from gaitrec.gaitgraph2.data import load_skeleton
+from gaitrec.gaitgraph2.utils import sha256_file
 
 from .registry import PERSON_ID, Registry
 from .settings import ModelSpec, Settings
@@ -38,6 +40,13 @@ def validate_skeleton(values: Any, max_frames: int) -> np.ndarray:
     return array
 
 
+def embedding_key(spec: ModelSpec, info: dict) -> str:
+    settings = {k: v for k, v in info.items() if k != "device"}
+    settings["config_sha256"] = sha256_file(spec.config) if spec.config else None
+    digest = hashlib.sha256(json.dumps(settings, sort_keys=True, default=str).encode()).hexdigest()
+    return f"{spec.model_id}_{digest[:16]}"
+
+
 @dataclass
 class ModelState:
     spec: ModelSpec
@@ -56,6 +65,8 @@ class GaitService:
             worker_factory = ModelWorker
         if not settings.data_root.is_dir():
             raise ValueError(f"data_root is not a folder: {settings.data_root}")
+        if settings.registry_dir.resolve().is_relative_to(settings.data_root.resolve()):
+            raise ValueError("registry_dir must be outside data_root")
         self.settings = settings
         self.worker_factory = worker_factory
         self.registry = Registry(settings.registry_dir)
@@ -81,7 +92,7 @@ class GaitService:
             state.status = "loading model"
             state.worker = self.worker_factory(state.spec, self.settings.device, self.settings.torch_threads)
             state.info = state.worker.wait_ready()
-            state.key = f"{state.spec.model_id}_{str(state.info['checkpoint_sha256'])[:16]}"
+            state.key = embedding_key(state.spec, state.info)
             state.status = "embedding registry"
             with self.registry.lock:
                 stored = self.registry.vectors(state.key)
@@ -111,8 +122,10 @@ class GaitService:
         with self.registry.lock:
             persons = len(self.registry.persons)
             clips = len(self.registry.clip_keys())
+        statuses = {s.status for s in self.states.values()}
+        overall = "ready" if statuses == {"ready"} else "error" if "error" in statuses else "starting"
         return {
-            "status": "ok",
+            "status": overall,
             "models": {
                 model_id: {"approach": s.spec.approach, "status": s.status, "error": s.error, "info": s.info}
                 for model_id, s in self.states.items()
@@ -133,16 +146,18 @@ class GaitService:
             raise KeyError(f"Unknown skeleton file: {relative}")
         return path
 
-    def files(self, prefix: str = "", limit: int = 500) -> dict:
+    def files(self, prefix: str = "", offset: int = 0, limit: int = 500) -> dict:
         root = self.settings.data_root.resolve()
         names = sorted(
             p.relative_to(root).as_posix() for p in root.rglob("*") if p.suffix in SKELETON_SUFFIXES and p.is_file()
         )
         names = [n for n in names if n.startswith(prefix)]
-        return {"files": names[:limit], "total": len(names), "truncated": len(names) > limit}
+        return {"files": names[offset : offset + limit], "offset": offset, "total": len(names)}
 
     def load_file(self, relative: str) -> np.ndarray:
         path = self.resolve_file(relative)
+        if path.stat().st_size > self.settings.max_file_mb * 1024 * 1024:
+            raise ValueError(f"File is larger than {self.settings.max_file_mb:g} MB: {relative}")
         if path.suffix == ".pkl":
             values = load_skeleton(path)
         elif path.suffix == ".npy":
@@ -165,13 +180,11 @@ class GaitService:
             raise ValueError("Give a non-empty list of files or skeletons")
         clips = [self._probe(f, None) for f in files] if files else [self._probe(None, s) for s in skeletons]
         with self.registry.lock:
+            for model_id in self.states:
+                self.ready(model_id)
             if person_id in self.registry.persons:
                 raise FileExistsError(f"Person already registered: {person_id}")
-            vectors = {
-                s.key: list(s.worker.embed([array for array, _ in clips]))
-                for s in self.states.values()
-                if s.status == "ready"
-            }
+            vectors = {s.key: list(s.worker.embed([array for array, _ in clips])) for s in self.states.values()}
             return self.registry.add(person_id, [(source, array) for array, source in clips], vectors)
 
     def persons(self) -> list[dict]:

@@ -4,6 +4,7 @@ registry_dir: registry
 device: auto
 torch_threads: 4
 max_frames: 2000
+max_file_mb: 64
 models:
   gaitgraph1:
     approach: gaitgraph1

@@ -55,6 +55,7 @@ class GaitGraph1Backend:
             "checkpoint_epoch": checkpoint.get("epoch"),
             "checkpoint_sha256": _sha256(spec["checkpoint"]),
             "missing_checkpoint_metadata": missing_metadata,
+            "precision": "amp" if self.use_amp else "fp32",
             "device": str(self.device),
         }
 
@@ -98,6 +99,7 @@ class GaitGraph2Backend:
             "checkpoint_epoch": chosen["next_epoch"] - 1 if "next_epoch" in chosen else None,
             "training_mode": (chosen.get("config") or {}).get("mode"),
             "checkpoint_sha256": _sha256(spec["checkpoint"]),
+            "precision": "fp32",
             "device": str(self.device),
         }
 

@@ -44,12 +44,19 @@ def write_folder(root):
 class FakeWorker:
     calls = 0
     sha = "fake"
+    tta = True
 
     def __init__(self, spec, device, threads):
         self.spec = spec
 
     def wait_ready(self):
-        return {"approach": self.spec.approach, "embedding_dim": 2, "checkpoint_sha256": FakeWorker.sha}
+        return {
+            "approach": self.spec.approach,
+            "embedding_dim": 2,
+            "test_time_augmentation": FakeWorker.tta,
+            "checkpoint_sha256": FakeWorker.sha,
+            "device": "cpu",
+        }
 
     def embed(self, skeletons):
         FakeWorker.calls += len(skeletons)
@@ -88,9 +95,25 @@ def started(settings_file):
     return service
 
 
+class BrokenWorker(FakeWorker):
+    def wait_ready(self):
+        if self.spec.approach == "gaitgraph2":
+            raise RuntimeError("cannot load checkpoint")
+        return super().wait_ready()
+
+
+def with_values(tmp_path, settings_file, **changes):
+    values = yaml.safe_load(settings_file.read_text())
+    values.update(changes)
+    path = tmp_path / f"changed_{len(list(tmp_path.glob('changed_*.yaml')))}.yaml"
+    path.write_text(yaml.safe_dump(values))
+    return path
+
+
 @pytest.fixture
 def service(settings_file):
     FakeWorker.sha = "fake"
+    FakeWorker.tta = True
     service = started(settings_file)
     yield service
     service.close()
@@ -129,6 +152,7 @@ def test_settings_reject_unknown_keys(tmp_path, settings_file):
 
 def test_startup_is_ready_with_empty_registry(service):
     health = service.health()
+    assert health["status"] == "ready"
     assert {m: v["status"] for m, v in health["models"].items()} == {"gaitgraph1": "ready", "gaitgraph2": "ready"}
     assert health["registry"] == {"persons": 0, "clips": 0}
     with pytest.raises(EmptyRegistryError):
@@ -140,8 +164,9 @@ def test_files_lists_only_skeletons_and_filters_by_prefix(service):
     assert listing["total"] == len(SUBJECTS) * len(SEQUENCES) * len(VIEWS) + 1
     assert "notes.txt" not in listing["files"] and "visitor.npy" in listing["files"]
     assert service.files(prefix="076/nm-05/")["files"] == [f"076/nm-05/{v}/{v}.pkl" for v in VIEWS]
-    limited = service.files(limit=2)
-    assert len(limited["files"]) == 2 and limited["truncated"]
+    first, second = service.files(limit=2), service.files(offset=2, limit=2)
+    assert len(first["files"]) == len(second["files"]) == 2 and second["offset"] == 2
+    assert first["files"] + second["files"] == listing["files"][:4]
     assert service.load_file("visitor.npy").shape == (30, 17, 3)
 
 
@@ -149,6 +174,14 @@ def test_files_lists_only_skeletons_and_filters_by_prefix(service):
 def test_unknown_or_unsafe_files(service, bad):
     with pytest.raises(KeyError):
         service.load_file(bad)
+
+
+def test_symlink_out_of_data_root_is_rejected(tmp_path, service):
+    outside = tmp_path / "outside.npy"
+    np.save(outside, np.zeros((30, 17, 3), dtype=np.float32))
+    (service.settings.data_root / "escape.npy").symlink_to(outside)
+    with pytest.raises(KeyError):
+        service.load_file("escape.npy")
 
 
 def test_register_then_query_only_registered_people(service):
@@ -239,6 +272,50 @@ def test_reregistering_a_deleted_person_ignores_old_vectors(settings_file, servi
     assert result["predicted_person"] == "075" and result["registered_clips"] == 2
 
 
+def test_embeddings_are_recomputed_when_model_settings_change(settings_file, service):
+    register_four(service)
+    service.close()
+    FakeWorker.tta = False
+    before = FakeWorker.calls
+    again = started(settings_file)
+    assert FakeWorker.calls == before + 2 * len(SUBJECTS)
+    again.close()
+
+
+def test_registration_needs_every_model_ready(settings_file):
+    service = GaitService(load_settings(settings_file), worker_factory=BrokenWorker)
+    service.start(wait=True)
+    health = service.health()
+    assert health["status"] == "error" and health["models"]["gaitgraph2"]["status"] == "error"
+    with pytest.raises(NotReadyError):
+        service.register("075", files=["075/nm-01/090/090.pkl"])
+    assert service.persons() == []
+    assert not (service.settings.registry_dir / "index.json").exists()
+
+
+def test_registries_in_different_folders_are_independent(tmp_path, settings_file, service):
+    register_four(service)
+    other = started(with_values(tmp_path, settings_file, registry_dir=str(tmp_path / "experiment")))
+    assert other.persons() == [] and other.health()["registry"]["persons"] == 0
+    other.register("visitor", files=["visitor.npy"])
+    assert [p["person_id"] for p in service.persons()] == SUBJECTS
+    other.close()
+
+
+def test_registry_inside_data_root_is_rejected(tmp_path, settings_file):
+    bad = with_values(tmp_path, settings_file, registry_dir=str(tmp_path / "data" / "registry"))
+    with pytest.raises(ValueError, match="registry_dir"):
+        GaitService(load_settings(bad), worker_factory=FakeWorker)
+
+
+def test_oversized_file_is_rejected(tmp_path, settings_file):
+    service = GaitService(
+        load_settings(with_values(tmp_path, settings_file, max_file_mb=0.001)), worker_factory=FakeWorker
+    )
+    with pytest.raises(ValueError, match="larger than"):
+        service.load_file("075/nm-01/090/090.pkl")
+
+
 def test_not_ready_model(settings_file):
     service = GaitService(load_settings(settings_file), worker_factory=FakeWorker)
     with pytest.raises(NotReadyError):
@@ -258,7 +335,10 @@ def test_http_endpoints(service):
     client = TestClient(create_app(service, start=False))
     base = "/api/v1"
     health = client.get(f"{base}/health").json()
-    assert health["models"]["gaitgraph2"]["status"] == "ready" and health["registry"]["persons"] == 0
+    assert health["status"] == "ready" and health["registry"]["persons"] == 0
+    assert health["models"]["gaitgraph2"]["status"] == "ready"
+    page = client.get(f"{base}/files", params={"offset": 1, "limit": 1}).json()
+    assert page["offset"] == 1 and len(page["files"]) == 1
     assert client.get(f"{base}/files", params={"prefix": "075/nm-01/"}).json()["total"] == len(VIEWS)
     assert client.get(f"{base}/files/075/nm-05/090/090.pkl").json()["shape"][1:] == [17, 3]
     assert client.get(f"{base}/files/../registry/index.json").status_code == 404
