@@ -295,7 +295,7 @@ def test_registration_needs_every_model_ready(settings_file):
     with pytest.raises(NotReadyError):
         service.register("075", files=["075/nm-01/090/090.pkl"])
     assert service.persons() == []
-    assert not (service.settings.registry_dir / "index.json").exists()
+    assert json.loads((service.settings.registry_dir / "index.json").read_text())["persons"] == {}
 
 
 def test_registries_in_different_folders_are_independent(tmp_path, settings_file, service):
@@ -440,3 +440,58 @@ def test_real_models_register_and_query(tmp_path):
             assert service.query(model_id, file="075/nm-05/090/090.pkl")["matches"]
     finally:
         service.close()
+
+
+def test_fresh_registry_writes_an_empty_index(tmp_path):
+    registry = Registry(tmp_path / "new")
+    assert registry.persons == {}
+    assert json.loads((tmp_path / "new" / "index.json").read_text())["persons"] == {}
+
+
+def test_missing_index_with_stored_data_refuses_to_start(settings_file, service):
+    register_four(service)
+    service.close()
+    root = service.settings.registry_dir
+    before = sorted(p.relative_to(root) for p in root.rglob("*") if p.is_file())
+    (root / "index.json").rename(root / "index.moved.json")
+    with pytest.raises(ValueError, match="no index.json"):
+        GaitService(load_settings(settings_file), worker_factory=FakeWorker)
+    after = sorted(p.relative_to(root) for p in root.rglob("*") if p.is_file())
+    assert [p for p in after if p.name != "index.moved.json"] == [p for p in before if p.name != "index.json"]
+
+
+def test_unreadable_index_refuses_to_start(settings_file, service):
+    register_four(service)
+    service.close()
+    root = service.settings.registry_dir
+    (root / "index.json").write_text("{not json")
+    files = len(list((root / "skeletons").rglob("*.npy")))
+    with pytest.raises(ValueError, match="cannot be read"):
+        GaitService(load_settings(settings_file), worker_factory=FakeWorker)
+    assert len(list((root / "skeletons").rglob("*.npy"))) == files == len(SUBJECTS)
+
+
+def test_interrupted_first_registration_still_starts(tmp_path):
+    registry = Registry(tmp_path / "reg")
+    orphan = tmp_path / "reg" / "skeletons" / "075" / "0123456789ab.npy"
+    orphan.parent.mkdir(parents=True)
+    np.save(orphan, np.zeros((5, 17, 3), dtype=np.float32))
+    assert Registry(tmp_path / "reg").persons == registry.persons == {}
+    assert not orphan.exists()
+
+
+def test_registered_clips_are_identified_and_retrievable(service):
+    first = service.load_file("075/nm-01/000/000.pkl")
+    second = service.load_file("075/nm-01/180/180.pkl")
+    created = service.register("075", skeletons=[first.tolist(), second.tolist()])
+    ids = [c["clip_id"] for c in created["clips"]]
+    assert len(set(ids)) == 2 and all(c["source"] == "upload" for c in created["clips"])
+    top = service.query("gaitgraph1", file="075/nm-05/180/180.pkl", top_k=1)["matches"][0]
+    assert top["clip_id"] == ids[1]
+    client = TestClient(create_app(service, start=False))
+    stored = client.get(f"/api/v1/registry/persons/075/clips/{ids[1]}").json()
+    assert stored["source"] == "upload" and np.allclose(stored["skeleton"], second)
+    assert client.get("/api/v1/registry/persons/075/clips/000000000000").status_code == 404
+    assert client.get("/api/v1/registry/persons/076/clips/" + ids[0]).status_code == 404
+    assert client.get("/api/v1/registry/persons/075/clips/../index").status_code in (404, 422)
+    assert client.get("/api/v1/registry/persons/075/clips/NOT-HEX").status_code == 422

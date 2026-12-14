@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, Field, model_validator
 
-from .registry import PERSON_ID_PATTERN
+from .registry import CLIP_ID_PATTERN, PERSON_ID_PATTERN
 from .service import EmptyRegistryError, GaitService, ModelOutputError, NotReadyError
 
 API_PREFIX = "/api/v1"
@@ -92,6 +92,14 @@ def create_app(service: GaitService, start: bool = True) -> FastAPI:
     @router.get("/registry/persons", tags=["registry"])
     def list_persons():
         return service.persons()
+
+    @router.get("/registry/persons/{person_id}/clips/{clip_id}", tags=["registry"])
+    def get_registered_clip(
+        person_id: str = Path(pattern=PERSON_ID_PATTERN), clip_id: str = Path(pattern=CLIP_ID_PATTERN)
+    ):
+        clip = _call(service.registered_clip, person_id, clip_id)
+        array = clip.pop("skeleton")
+        return {**clip, "shape": list(array.shape), "skeleton": array.tolist()}
 
     @router.delete("/registry/persons/{person_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["registry"])
     def delete_person(person_id: str = Path(pattern=PERSON_ID_PATTERN)):

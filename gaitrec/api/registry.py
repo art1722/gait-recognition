@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import uuid
@@ -14,6 +15,8 @@ import numpy as np
 REGISTRY_FORMAT = 1
 PERSON_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 PERSON_ID = re.compile(PERSON_ID_PATTERN)
+CLIP_ID_PATTERN = r"^[0-9a-f]{12}$"
+log = logging.getLogger(__name__)
 
 
 class Registry:
@@ -24,14 +27,27 @@ class Registry:
         self._vectors: dict[str, dict[str, np.ndarray]] = {}
         index = self.root / "index.json"
         if index.is_file():
-            values = json.loads(index.read_text(encoding="utf-8"))
+            try:
+                values = json.loads(index.read_text(encoding="utf-8"))
+                persons = values["persons"]
+            except (ValueError, KeyError, TypeError) as exc:
+                raise ValueError(
+                    f"{index} cannot be read ({type(exc).__name__}: {exc}). Restore or fix it; no files were changed."
+                ) from exc
             if values.get("format") != REGISTRY_FORMAT:
                 raise ValueError(f"Unsupported registry format in {index}: {values.get('format')}")
-            self.persons = values["persons"]
+            self.persons = persons
+        elif any(p.is_file() for folder in ("skeletons", "embeddings") for p in (self.root / folder).rglob("*")):
+            raise ValueError(
+                f"{self.root} holds stored skeletons or embeddings but no index.json. Restore index.json, "
+                "or move the folder away to start a new registry; no files were changed."
+            )
+        else:
+            self._save_index({})
         try:
             self._prune()
         except Exception:
-            pass
+            log.warning("Registry cleanup failed in %s", self.root, exc_info=True)
 
     def clip_keys(self) -> list[str]:
         with self.lock:
@@ -39,6 +55,9 @@ class Registry:
 
     def owner(self, clip_key: str) -> str:
         return clip_key.rsplit("/", 1)[0]
+
+    def clip_id(self, clip_key: str) -> str:
+        return clip_key.rsplit("/", 1)[1]
 
     def skeleton(self, clip_key: str) -> np.ndarray:
         return np.load(self.root / "skeletons" / f"{clip_key}.npy", allow_pickle=False)
@@ -48,7 +67,10 @@ class Registry:
         return {
             "person_id": person_id,
             "created_at": person["created_at"],
-            "clips": [{"source": c["source"], "frames": c["frames"]} for c in person["clips"]],
+            "clips": [
+                {"clip_id": self.clip_id(c["key"]), "source": c["source"], "frames": c["frames"]}
+                for c in person["clips"]
+            ],
         }
 
     def add(self, person_id: str, clips: list[tuple[str, np.ndarray]], vectors: dict[str, list[np.ndarray]]) -> dict:
@@ -93,8 +115,8 @@ class Registry:
             self.persons = persons
             try:
                 self._prune()
-            except OSError:
-                pass
+            except Exception:
+                log.warning("Registry cleanup after deleting %s failed", person_id, exc_info=True)
 
     def vectors(self, model_key: str) -> dict[str, np.ndarray]:
         with self.lock:
@@ -113,7 +135,7 @@ class Registry:
             self.persons = self._read_index()
             self._prune()
         except Exception:
-            pass
+            log.warning("Registry recovery in %s failed; it is retried at the next start", self.root, exc_info=True)
 
     def _read_index(self) -> dict[str, dict]:
         index = self.root / "index.json"

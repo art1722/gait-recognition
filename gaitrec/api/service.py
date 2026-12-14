@@ -219,6 +219,15 @@ class GaitService:
         with self.registry.lock:
             return [self.registry.summary(p) for p in sorted(self.registry.persons)]
 
+    def registered_clip(self, person_id: str, clip_id: str) -> dict:
+        with self.registry.lock:
+            person = self.registry.persons.get(person_id)
+            clip = next((c for c in (person or {}).get("clips", []) if c["key"] == f"{person_id}/{clip_id}"), None)
+            if clip is None:
+                raise KeyError(f"Unknown clip {clip_id} of person {person_id}")
+            array = self.registry.skeleton(clip["key"])
+        return {"person_id": person_id, "clip_id": clip_id, "source": clip["source"], "skeleton": array}
+
     def delete_person(self, person_id: str) -> None:
         self.registry.delete(person_id)
 
@@ -242,7 +251,13 @@ class GaitService:
                 best[person] = (float(distance), key)
         ranked = sorted(best.items(), key=lambda item: (item[1][0], item[0]))[:top_k]
         matches = [
-            {"rank": rank, "person_id": person, "distance": distance, "closest_clip": sources[key]}
+            {
+                "rank": rank,
+                "person_id": person,
+                "distance": distance,
+                "closest_clip": sources[key],
+                "clip_id": self.registry.clip_id(key),
+            }
             for rank, (person, (distance, key)) in enumerate(ranked, start=1)
         ]
         return {
