@@ -53,7 +53,7 @@ and apply it on the frontend using the following commands. Choose either
 the raw-file copy or patch route, not both.
 
 ```bash
-cd /project/lt200384-ff_bio/art/gait_recognition/gait-recognition
+cd /path/to/gait_recognition/gait-recognition
 git apply --check gg2_final_and_augmentation.patch
 git apply gg2_final_and_augmentation.patch
 ```
@@ -156,7 +156,7 @@ training and the from-scratch recipe remain original steps 4 and 5.
 
 ## Output folders
 
-All are under `/project/lt200384-ff_bio/art/gait_recognition/gg2/finetune_runs/`:
+All are under `/path/to/gait_recognition/gg2/finetune_runs/`:
 
 - `nm_adabn200_v4_full_final_oumvlp_T60_last_blocks2`
 - `nm_adabn200_v4_ep055_final_oumvlp_T60_last_blocks2`

@@ -68,7 +68,7 @@ No extra baseline job is submitted; your existing final/baseline jobs continue.
 Run the helper once: repeated submission would queue duplicate jobs.
 
 The helper saves all job IDs and dependencies to:
-/project/lt200384-ff_bio/art/slurm_outputs/gg2-aug200-submitted-TIMESTAMP-PID.tsv.
+/path/to/slurm_outputs/gg2-aug200-submitted-TIMESTAMP-PID.tsv.
 If submission fails partway through, that record identifies the jobs already
 submitted; the helper stops immediately. If a prerequisite fails, its dependent
 jobs remain pending and do not execute. Inspect the check/smoke logs first.

@@ -96,7 +96,15 @@ python scripts/benchmark_models.py --approach gaitgraph1 --checkpoint <run_dir>/
 python scripts/benchmark_models.py --approach gaitgraph2 --checkpoint <run_dir>/alphapose/last.pt --data-root <CASIA-B_HRNet> --output <benchmark.json>
 ```
 
-**On a Slurm cluster (LANTA)**, submit the wrapper with the same name as the config, from the repository root:
+**On a Slurm cluster (LANTA)**, submit the wrapper with the same name as the config, from the repository root. The wrappers and configs use two placeholders: `<account>` for the Slurm account and `/path/to/` for the project folder, which holds `gait_recognition/gait-recognition` (this repository), `gait_recognition/gg1` and `gait_recognition/gg2` (run outputs), `envs/gg2` (conda environment), `datasets/CASIA-B_HRNet` and `slurm_outputs`. Set your own values and replace both before submitting:
+
+```bash
+ACCOUNT=your_slurm_account
+BASE=/your/project/folder
+grep -rlE "<account>|/path/to/" slurm scripts configs | xargs sed -i -e "s#<account>#$ACCOUNT#g" -e "s#/path/to/#$BASE/#g"
+```
+
+Then submit:
 
 ```bash
 sbatch slurm/gaitgraph1/final/gg1_final_300_100_b32.sh
