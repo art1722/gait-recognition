@@ -113,7 +113,7 @@ def set_subject(key: str, number: int) -> None:
 def subject_input(label: str, low: int, high: int, key: str, default: int) -> int:
     if key not in st.session_state:
         set_subject(key, default)
-    typed, listed = st.columns([3, 1], vertical_alignment="bottom")
+    typed, listed = st.columns([3, 2], vertical_alignment="bottom")
     typed.number_input(
         label,
         low,

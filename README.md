@@ -66,7 +66,7 @@ None of these are committed.
 | CASIA-B HRNet poses | `--data-root`, e.g. `../data/CASIA-B_HRNet` | Layout `<subject>/<condition>-<sequence>/<view>/<view>.pkl`, e.g. `076/nm-06/090/090.pkl`; each file holds a `(T, 17, 3)` array |
 | Official GaitGraph code | `external/GaitGraph` | Clone the [official repository](https://github.com/tteepe/GaitGraph), or pass `--gaitgraph-repo` |
 | Official GaitGraph2 v0.1 code and weights | `external/gaitgraph2_v0.1` | `python scripts/gaitgraph2/fetch_gg2_assets.py --assets-dir external/gaitgraph2_v0.1` (downloads and verifies SHA-256 hashes) |
-| Trained checkpoints for the API | `checkpoints/gaitgraph1/model.pth`, `checkpoints/gaitgraph2/model.pt` | Copy from a training run; see `docs/api.md` |
+| Trained checkpoints for the API | `checkpoints/gaitgraph1/model.pth`, `checkpoints/gaitgraph2/model.pt` | Unzip `gait-api-checkpoints-v1.zip` from the [`api-checkpoints-v1` release](https://github.com/art1722/gait-recognition/releases/tag/api-checkpoints-v1) in the repository root, or copy from a training run; see `docs/api.md` |
 
 ## Training and evaluation
 
@@ -127,7 +127,7 @@ python -m gaitrec.api --config configs/api/local.yaml
 python -m streamlit run apps/api_demo/app.py --theme.base light --client.toolbarMode viewer
 ```
 
-**In Docker** (same ports, bound to 127.0.0.1; set `GAIT_DATA_DIR` if the data is not at `../data/CASIA-B_HRNet`):
+**In Docker** (same ports, bound to 127.0.0.1; set `GAIT_DATA_DIR` if the data is not at `../data/CASIA-B_HRNet`; for other computers on the network, see `docs/api.md`):
 
 ```bash
 docker compose up --build

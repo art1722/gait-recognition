@@ -7,7 +7,7 @@ services:
     <<: *image
     command: ["python", "-m", "gaitrec.api", "--config", "configs/api/docker.yaml", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "127.0.0.1:${GAIT_API_PORT:-8000}:8000"
+      - "${GAIT_BIND_ADDRESS:-127.0.0.1}:${GAIT_API_PORT:-8000}:8000"
     volumes:
       - ${GAIT_DATA_DIR:-../data/CASIA-B_HRNet}:/data/CASIA-B_HRNet:ro
       - ./checkpoints:/app/checkpoints:ro
@@ -26,9 +26,9 @@ services:
     command: ["python", "-m", "streamlit", "run", "apps/api_demo/app.py", "--server.address", "0.0.0.0", "--server.port", "8501", "--server.headless", "true", "--theme.base", "light", "--client.toolbarMode", "viewer"]
     environment:
       GAIT_API_URL: http://api:8000
-      GAIT_API_PUBLIC_URL: http://127.0.0.1:${GAIT_API_PORT:-8000}
+      GAIT_API_PUBLIC_URL: ${GAIT_API_PUBLIC_URL:-http://127.0.0.1:${GAIT_API_PORT:-8000}}
     ports:
-      - "127.0.0.1:${GAIT_DEMO_PORT:-8501}:8501"
+      - "${GAIT_BIND_ADDRESS:-127.0.0.1}:${GAIT_DEMO_PORT:-8501}:8501"
     depends_on:
       api:
         condition: service_healthy

@@ -16,6 +16,8 @@ def _device(name: str):
         name = "cuda" if torch.cuda.is_available() else "cpu"
     if name == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("device: cuda requested but CUDA is unavailable")
+    if name == "cpu":
+        torch.set_flush_denormal(True)
     return torch.device(name)
 
 

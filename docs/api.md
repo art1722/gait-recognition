@@ -139,7 +139,7 @@ Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http
 ## Running locally
 
 1. In the Python 3.13 virtual environment (README, Setup), install the API extras: `python -m pip install -r requirements-api.txt`.
-2. Copy the trained checkpoints into `checkpoints/` (git-ignored):
+2. Put the trained checkpoints in `checkpoints/` (git-ignored). The reported models are in the `api-checkpoints-v1` release: unzip `gait-api-checkpoints-v1.zip` in the repository root. Their SHA-256 hashes start with `6a7e1f88` (GaitGraph-1) and `052b3a9b` (GaitGraph2). To use another run instead:
    - GaitGraph2: the file named in `<run_dir>/alphapose/results/selected_checkpoint.json` → `checkpoints/gaitgraph2/model.pt`
    - GaitGraph-1: `<run_dir>/gaitgraph_final.pth` of the batch-32 final run → `checkpoints/gaitgraph1/model.pth`
 3. Stage the official sources: `external/GaitGraph` (GaitGraph-1) and `external/gaitgraph2_v0.1/source_v0.1.zip` (GaitGraph2).
@@ -175,9 +175,22 @@ The image holds code and dependencies only. Data, checkpoints, official sources 
 5. Stop with `Ctrl+C`, or `docker compose down`. The registry stays in `registry/`.
 
 - The container is marked healthy only when `/health` reports `"status": "ready"`.
-- Ports are published on `127.0.0.1` only, because the API has no authentication.
+- Ports are published on `127.0.0.1` only, because the API has no authentication. See Use from another computer to change this.
 - `GAIT_API_PORT` and `GAIT_DEMO_PORT` in `.env` change the host ports; the client's Swagger link follows `GAIT_API_PORT`.
 - A registry written by a local run is reused by the container, and the reverse. Do not run both against the same `registry/` at the same time.
+
+## Use from another computer
+
+By default only the computer running the API can open the API and the client. To let other computers on the same network use them:
+
+| Run | Change |
+|---|---|
+| Locally | Start the API with `--host 0.0.0.0` (only needed for Swagger UI from other computers) and Streamlit with `--server.address 0.0.0.0`. Before starting Streamlit, set `GAIT_API_PUBLIC_URL=http://<this computer's IP>:8000` so its Swagger link works for visitors |
+| Docker | In `.env`: `GAIT_BIND_ADDRESS=0.0.0.0` and `GAIT_API_PUBLIC_URL=http://<this computer's IP>:8000`, then `docker compose up -d` |
+
+- Other computers then open `http://<this computer's IP>:8501`.
+- On Windows, allow the ports through the firewall once, in an administrator PowerShell: `New-NetFirewallRule -DisplayName "Gait demo" -Direction Inbound -Protocol TCP -LocalPort 8000,8501 -Action Allow`.
+- The API has no authentication: anyone who can reach it can register, inspect and delete people. Use it on a trusted network only, and switch back to the default when finished.
 
 ## Registry scenario
 
@@ -200,3 +213,4 @@ python scripts/registry_scenario.py --api-url http://127.0.0.1:8000
 - `max_file_mb` limits files read from `data_root`. Request bodies are not limited; JSON skeletons are checked against `max_frames` after they are received.
 - `data_root` is scanned once when the API starts and kept in memory. Files added later appear after `refresh=true` or the client's Refresh button.
 - CPU and GPU embeddings can differ slightly in floating point.
+- On CPU the workers flush denormal floats to zero, which roughly halves GaitGraph-1's embedding time without changing its embeddings.
