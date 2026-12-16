@@ -135,7 +135,9 @@ def subject_input(label: str, low: int, high: int, key: str, default: int) -> in
     return st.session_state[key]
 
 
-def pick_skeletons(key: str, files: list[str], casia: dict, multiple: bool, sequence: str) -> dict:
+def pick_skeletons(
+    key: str, files: list[str], casia: dict, multiple: bool, sequence: str, upload_key: str | None = None
+) -> dict:
     chosen = {"request": None, "preview": None, "label": "", "paths": [], "subject": None}
     source = st.radio("Skeleton source", [FOLDER, UPLOAD], horizontal=True, key=f"{key}-source")
     if source == FOLDER:
@@ -188,7 +190,7 @@ def pick_skeletons(key: str, files: list[str], casia: dict, multiple: bool, sequ
             "Skeleton (T, 17, 3): x, y, confidence",
             type=["npy", "json"],
             accept_multiple_files=multiple,
-            key=f"{key}-upload",
+            key=upload_key or f"{key}-upload",
         )
         uploads = [u for u in (uploads if multiple else [uploads]) if u is not None]
         try:
@@ -197,11 +199,17 @@ def pick_skeletons(key: str, files: list[str], casia: dict, multiple: bool, sequ
             st.error(f"Could not read the upload: {exc}")
             skeletons = []
         if skeletons:
+            label = f"Upload {uploads[0].name}"
+            if len(uploads) > 1:
+                label += f" (first of {len(uploads)} files)"
             chosen.update(
                 request={"skeletons": skeletons} if multiple else {"skeleton": skeletons[0]},
                 preview=np.asarray(skeletons[0], dtype=np.float32),
-                label=f"Upload {uploads[0].name}",
+                label=label,
             )
+            if multiple:
+                names = ", ".join(u.name for u in uploads)
+                st.caption(f"{len(uploads)} file(s) will be registered as one person: {names}")
     return chosen
 
 
@@ -266,7 +274,12 @@ with registry_tab:
     left, right = st.columns([1, 2])
     with left:
         st.subheader("Register a person")
-        picked = pick_skeletons("register", files, casia, multiple=True, sequence="nm-01")
+        st.session_state.setdefault("register-upload-round", 0)
+        if st.session_state.pop("register-reset", False):
+            st.session_state["register-upload-round"] += 1
+            st.session_state["register-person-for"] = "__reset__"
+        upload_key = f"register-upload-{st.session_state['register-upload-round']}"
+        picked = pick_skeletons("register", files, casia, multiple=True, sequence="nm-01", upload_key=upload_key)
         if st.session_state.get("register-person-for") != picked["subject"]:
             st.session_state["register-person"] = picked["subject"] or ""
             st.session_state["register-person-for"] = picked["subject"]
@@ -275,6 +288,7 @@ with registry_tab:
             try:
                 with st.spinner("Embedding with every model…"):
                     created = api("POST", "/registry/persons", json={"person_id": person_id, **picked["request"]})
+                st.session_state["register-reset"] = True
                 flash(f"Registered {created['person_id']} with {len(created['clips'])} clip(s)")
             except Exception as exc:
                 st.error(str(exc))

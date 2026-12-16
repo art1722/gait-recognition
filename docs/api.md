@@ -119,6 +119,7 @@ Open `http://127.0.0.1:8501`. `GAIT_API_URL` sets the API address (default `http
 - Group registration defaults to subjects 075–084 (`nm-01`, view 090); the last subject moves with the first. It lists each person as ready, already registered, registered with a different clip (skipped) or missing, before registering.
 - For CASIA-B files, the true subject is read from the path. A match is marked correct or incorrect only when that subject was registered when the query ran. A query that is itself a registered clip is flagged as a self-match.
 - The person ID follows the chosen subject until it is typed over. Deleting needs a new confirmation for each person.
+- Every uploaded file is registered under the one person ID, and the files are listed before registering. After a successful registration the upload box and the person ID are cleared; after a failed one they are kept for a retry.
 - Distances rank people within one model; they are not comparable between models.
 - Skeletons play at 25 fps, with left and right limbs in different colours or, with that setting off, in one colour. Zoom with the mouse wheel or the −/+ buttons, drag to move, and Reset to fit. With "Follow the walker", the view stays centred on the person.
 - In a drop-down, typed text only filters the options: press Enter or click an option to choose it.
