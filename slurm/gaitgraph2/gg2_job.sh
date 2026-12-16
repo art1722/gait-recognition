@@ -2,13 +2,13 @@
 # GaitGraph2 job for LANTA. All arguments after the script name go to scripts/gaitgraph2/gg2_run.py.
 # Resources: 1 A100, 4 CPUs, 32 GB, 24 h.
 #
-#   cd /project/lt200384-ff_bio/art/gait_recognition/gait-recognition
+#   cd /path/to/gait_recognition/gait-recognition
 #   sbatch -J gg2-smoke  slurm/gaitgraph2/gg2_job.sh --config configs/gaitgraph2/gg2_lanta.yaml --set run_name=smoke_v4 epochs=2 steps_per_epoch=2 eval_every_epochs=1
 #   sbatch -J gg2-dev    slurm/gaitgraph2/gg2_job.sh --config configs/gaitgraph2/gg2_lanta.yaml
 #
 # -J sets the job name; %x in the log names below expands to it.
 #SBATCH --job-name=gg2
-#SBATCH --account=lt200384
+#SBATCH --account=<account>
 #SBATCH --partition=gpu
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -16,19 +16,19 @@
 #SBATCH --gres=gpu:a100:1
 #SBATCH --mem=32G
 #SBATCH --time=24:00:00
-#SBATCH --output=/project/lt200384-ff_bio/art/slurm_outputs/%x-%j.out
-#SBATCH --error=/project/lt200384-ff_bio/art/slurm_outputs/%x-%j.err
+#SBATCH --output=/path/to/slurm_outputs/%x-%j.out
+#SBATCH --error=/path/to/slurm_outputs/%x-%j.err
 
 set -e
 module load Mamba/23.11.0-0
-conda activate /project/lt200384-ff_bio/art/envs/gg2
+conda activate /path/to/envs/gg2
 set -u
 set -o pipefail
-cd /project/lt200384-ff_bio/art/gait_recognition/gait-recognition
+cd /path/to/gait_recognition/gait-recognition
 export PYTHONUNBUFFERED=1 MPLBACKEND=Agg OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
 
 # Provenance next to the Slurm logs. Run folders live under project_dir.
-PROVENANCE="/project/lt200384-ff_bio/art/slurm_outputs/${SLURM_JOB_NAME}-${SLURM_JOB_ID}.provenance.txt"
+PROVENANCE="/path/to/slurm_outputs/${SLURM_JOB_NAME}-${SLURM_JOB_ID}.provenance.txt"
 {
   echo "Job: $SLURM_JOB_ID ($SLURM_JOB_NAME)"
   echo "Node: $(hostname)"

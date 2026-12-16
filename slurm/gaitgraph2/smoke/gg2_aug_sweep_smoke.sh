@@ -1,7 +1,7 @@
 #!/bin/bash -l
 # Submit from the repository root: sbatch slurm/gaitgraph2/smoke/gg2_aug_sweep_smoke.sh
 #SBATCH --job-name=gg2-aug-sweep-smoke
-#SBATCH --account=lt200384
+#SBATCH --account=<account>
 #SBATCH --partition=gpu
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -9,13 +9,13 @@
 #SBATCH --gres=gpu:a100:1
 #SBATCH --mem=32G
 #SBATCH --time=00:15:00
-#SBATCH --output=/project/lt200384-ff_bio/art/slurm_outputs/%x-%j.out
-#SBATCH --error=/project/lt200384-ff_bio/art/slurm_outputs/%x-%j.err
+#SBATCH --output=/path/to/slurm_outputs/%x-%j.out
+#SBATCH --error=/path/to/slurm_outputs/%x-%j.err
 
 set -euo pipefail
 if (( $# != 0 )); then
     echo 'This named job accepts no experiment overrides. Use its committed YAML.' >&2
     exit 2
 fi
-cd /project/lt200384-ff_bio/art/gait_recognition/gait-recognition
+cd /path/to/gait_recognition/gait-recognition
 exec /bin/bash -l slurm/gaitgraph2/run_gg2_snapshot.sh configs/gaitgraph2/smoke/gg2_aug_sweep_smoke.yaml slurm/gaitgraph2/smoke/gg2_aug_sweep_smoke.sh

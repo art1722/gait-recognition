@@ -3,11 +3,11 @@
 # Bash only: safe on the LANTA frontend or transfer node.  Usage: bash scripts/collect_final_results.sh
 set -euo pipefail
 
-BASE=/project/lt200384-ff_bio/art/gait_recognition
+BASE=/path/to/gait_recognition
 GG2_RUNS=$BASE/gg2/finetune_runs
 GG1_RUNS=$BASE/gg1/runs
 BENCHMARK=$BASE/benchmark
-LOGS=/project/lt200384-ff_bio/art/slurm_outputs
+LOGS=/path/to/slurm_outputs
 STAMP=$(date +%Y%m%d_%H%M%S)
 NAME=final_results_$STAMP
 OUT_ROOT=$BASE/collected

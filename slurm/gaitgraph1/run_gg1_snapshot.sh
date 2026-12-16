@@ -6,14 +6,14 @@ if (( $# != 2 )); then
     exit 2
 fi
 module load Mamba/23.11.0-0
-conda activate /project/lt200384-ff_bio/art/envs/gg2
+conda activate /path/to/envs/gg2
 set -u
 set -o pipefail
 
-REPO_DIR=/project/lt200384-ff_bio/art/gait_recognition/gait-recognition
-LOG_DIR=/project/lt200384-ff_bio/art/slurm_outputs
-RUNS_DIR=/project/lt200384-ff_bio/art/gait_recognition/gg1/runs
-DATA_ROOT=/project/lt200384-ff_bio/datasets/CASIA-B_HRNet
+REPO_DIR=/path/to/gait_recognition/gait-recognition
+LOG_DIR=/path/to/slurm_outputs
+RUNS_DIR=/path/to/gait_recognition/gg1/runs
+DATA_ROOT=/path/to/datasets/CASIA-B_HRNet
 cd "$REPO_DIR"
 : "${SLURM_JOB_ID:?Submit the named job with sbatch.}"
 : "${SLURM_JOB_NAME:?Missing Slurm job name.}"

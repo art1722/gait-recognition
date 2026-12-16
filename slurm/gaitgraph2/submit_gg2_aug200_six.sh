@@ -5,8 +5,8 @@ if (( $# != 0 )); then
     echo 'Usage: bash slurm/gaitgraph2/submit_gg2_aug200_six.sh' >&2
     exit 2
 fi
-cd /project/lt200384-ff_bio/art/gait_recognition/gait-recognition
-LOG_DIR=/project/lt200384-ff_bio/art/slurm_outputs
+cd /path/to/gait_recognition/gait-recognition
+LOG_DIR=/path/to/slurm_outputs
 REPORT="$LOG_DIR/gg2-aug200-submitted-$(date +%Y%m%d-%H%M%S)-$$.tsv"
 printf 'experiment\tjob_id\tdependency\n' > "$REPORT"
 submit() {
