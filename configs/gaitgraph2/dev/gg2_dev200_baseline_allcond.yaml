@@ -1,13 +1,13 @@
 # gg2-aug200-baseline-allcond: trains on NM/BG/CL; evaluates NM gallery 01-04 vs NM probes 05-06.
 # epochs is the cosine horizon. final_selected_epoch only sets the stopping point.
 # Per-experiment cache/workspace avoids simultaneous writes to a shared cache.
-project_dir: /project/lt200384-ff_bio/art/gait_recognition/gg2
-workspace: /project/lt200384-ff_bio/art/gait_recognition/gg2/workspaces/nmbgcl_adabn200_v4_baseline_dev
+project_dir: /path/to/gait_recognition/gg2
+workspace: /path/to/gait_recognition/gg2/workspaces/nmbgcl_adabn200_v4_baseline_dev
 data_source: direct
-data_root: /project/lt200384-ff_bio/datasets/CASIA-B_HRNet
+data_root: /path/to/datasets/CASIA-B_HRNet
 dataset_zip_name: CASIA-B_HRNet.zip
 dataset_folder_name: CASIA-B_HRNet
-assets_dir: /project/lt200384-ff_bio/art/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
+assets_dir: /path/to/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
 allow_download: false
 known_missing_eval_clips:
 - 094/nm-01/000/000.pkl

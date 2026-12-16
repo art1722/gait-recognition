@@ -1,12 +1,12 @@
 # gg2-official-casia-b-reference: evaluation only; frozen OUMVLP checkpoint and the released CASIA-B
 # checkpoint on the final NM protocol. No training.
-project_dir: /project/lt200384-ff_bio/art/gait_recognition/gg2
-workspace: /project/lt200384-ff_bio/art/gait_recognition/gg2/workspaces/official_casia_b_reference_final
+project_dir: /path/to/gait_recognition/gg2
+workspace: /path/to/gait_recognition/gg2/workspaces/official_casia_b_reference_final
 data_source: direct
-data_root: /project/lt200384-ff_bio/datasets/CASIA-B_HRNet
+data_root: /path/to/datasets/CASIA-B_HRNet
 dataset_zip_name: CASIA-B_HRNet.zip
 dataset_folder_name: CASIA-B_HRNet
-assets_dir: /project/lt200384-ff_bio/art/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
+assets_dir: /path/to/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
 allow_download: false
 known_missing_eval_clips:
 - 094/nm-01/000/000.pkl

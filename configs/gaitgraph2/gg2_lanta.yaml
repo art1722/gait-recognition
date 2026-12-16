@@ -3,11 +3,11 @@
 # Only the "locations" and "runtime" blocks differ from configs/gaitgraph2/gg2_colab.yaml.
 
 # --- locations (LANTA) ---
-project_dir: /project/lt200384-ff_bio/art/gait_recognition/gg2          # run folders + caches (create once)
-workspace: /project/lt200384-ff_bio/art/gait_recognition/gg2/workspace  # temporary checkpoint/cache work
+project_dir: /path/to/gait_recognition/gg2          # run folders + caches (create once)
+workspace: /path/to/gait_recognition/gg2/workspace  # temporary checkpoint/cache work
 data_source: direct                                                     # read the dataset in place, no copy
-data_root: /project/lt200384-ff_bio/datasets/CASIA-B_HRNet
-assets_dir: /project/lt200384-ff_bio/art/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
+data_root: /path/to/datasets/CASIA-B_HRNet
+assets_dir: /path/to/gait_recognition/gait-recognition/external/gaitgraph2_v0.1
 allow_download: false          # compute nodes: run scripts/gaitgraph2/fetch_gg2_assets.py on the login node first
 
 # --- experiment (nm_adabn60_v1) ---
