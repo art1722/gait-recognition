@@ -16,3 +16,7 @@ demos/
 checkpoints/
 .venv/
 registry/
+
+# Local machine settings
+configs/local/
+.env
